@@ -2,7 +2,6 @@ import logging
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -94,26 +93,9 @@ def test_other_line_and_empty_day(tmp_path: Path) -> None:
 
 def test_planning_number_in_two_files_is_an_error(tmp_path: Path) -> None:
     timetable = read_timetable(write_netex(tmp_path))
-    other = replace(
-        timetable, header=replace(timetable.header, series="Bus", file_name="other.xml.gz")
-    )
+    other = replace(timetable, header=replace(timetable.header, file_name="other.xml.gz"))
     with pytest.raises(TimetableError, match="planning number 3 is also in"):
         planned_trips([timetable, other], TRAM_3, SUNDAY)
-
-
-def test_older_file_of_a_series_supplies_the_numbers_without_trips() -> None:
-    profile = StopProfile(None, None, (Stop(1, "1", "A", 0, 0),))
-
-    def timetable(name: str, published: int, *trips: tuple[str, int]) -> TimetableFile:
-        journeys = tuple(
-            Journey(number, journey, 0, 36_000, 0, frozenset({SUNDAY})) for number, journey in trips
-        )
-        return TimetableFile(header(published=published, name=name), LINES, (profile,), journeys)
-
-    newer = timetable("newer", 2, ("3", 1))
-    older = timetable("older", 1, ("3", 1), ("3", 2), ("53", 3))
-    trips = planned_trips([newer, older], TRAM_3, SUNDAY)
-    assert [(t.planning_number, t.journey_number) for t in trips] == [("3", 1), ("53", 3)]
 
 
 def test_corrected_starts_are_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -195,30 +177,15 @@ def _clock(start: datetime, day: date) -> tuple[int, int]:
 )
 def test_choose_files_properties(headers: list[TimetableHeader], day: date) -> None:
     chosen = choose_files(headers, "htm", day)
-    for series in ("Bus", "Rail"):
-        in_force = [h for h in headers if h.series == series and h.covers(day)]
-        picked = [h for h in chosen if h.series == series]
-        assert bool(picked) == bool(in_force)
-        if in_force:
-            assert picked[0].published_at == max(h.published_at for h in in_force)
-            # Some picked file starts as late as any file in force.
-            assert picked[-1].valid_from == max(h.valid_from for h in in_force)
-        for newer, older in pairwise(picked):
-            assert newer.published_at >= older.published_at
-            assert newer.valid_from < older.valid_from
-    assert len(chosen) == sum(1 for h in chosen if h.covers(day))
+    assert len({h.series for h in chosen}) == len(chosen)
+    for picked in chosen:
+        assert picked.covers(day)
+        assert not any(
+            h.series == picked.series and h.covers(day) and h.published_at > picked.published_at
+            for h in headers
+        )
+    assert {h.series for h in chosen} == {h.series for h in headers if h.covers(day)}
     assert choose_files(headers, "ret", day) == []
-
-
-def test_choose_files_drops_an_older_file_that_does_not_start_later() -> None:
-    older, newer = header(published=1, valid=(6, 20)), header(published=2, valid=(6, 20))
-    assert choose_files([older, newer], "htm", date(2026, 10, 8)) == [newer]
-
-
-def test_choose_files_keeps_an_older_file_that_starts_later() -> None:
-    older, newer = header(published=1, valid=(8, 20)), header(published=2, valid=(6, 20))
-    assert choose_files([older, newer], "htm", date(2026, 10, 8)) == [newer, older]
-    assert choose_files([older, newer], "htm", date(2026, 10, 7)) == [newer]
 
 
 def test_choose_files_tie_takes_the_later() -> None:
