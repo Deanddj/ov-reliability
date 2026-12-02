@@ -141,6 +141,62 @@ def test_file_without_journeys(tmp_path: Path) -> None:
     assert timetable.profiles == ()
 
 
+def test_days_come_from_every_available_condition(tmp_path: Path) -> None:
+    # 3003 runs on Sunday and, by a second condition, on the days of "week" as well.
+    text = _with_conditions(3003, "sunday", "week")
+    assert journeys(write_netex(tmp_path, text))[3003].days == WEEK
+
+
+def test_unavailable_condition_takes_its_days_away(tmp_path: Path) -> None:
+    text = _unavailable("sunday", _with_conditions(3001, "week", "sunday"))
+    found = journeys(write_netex(tmp_path, text))
+    assert found[3001].days == WEEK - SUNDAY
+    assert found[3003].days == frozenset()
+
+
+def test_available_condition_can_say_so(tmp_path: Path) -> None:
+    text = _unavailable("sunday").replace("IsAvailable>false", "IsAvailable>true")
+    assert journeys(write_netex(tmp_path, text))[3003].days == SUNDAY
+
+
+def test_unavailable_twin_of_a_diverted_journey_does_not_run(tmp_path: Path) -> None:
+    # The diverted journey and the original it replaces carry the same number.
+    text = _unavailable("sunday").replace(
+        'type="JourneyNumber">3003<', 'type="JourneyNumber">3001<'
+    )
+    found = read_timetable(write_netex(tmp_path, text)).journeys
+    assert [j.days for j in found if j.journey_number == 3001] == [WEEK, frozenset()]
+
+
+def test_unknown_availability_is_an_error(tmp_path: Path) -> None:
+    text = _unavailable("sunday").replace("IsAvailable>false", "IsAvailable>maybe")
+    with pytest.raises(TimetableError, match="bad IsAvailable 'maybe'"):
+        read_timetable(write_netex(tmp_path, text))
+
+
+def test_same_journey_twice_on_a_day_is_an_error(tmp_path: Path) -> None:
+    text = SMALL.replace('type="JourneyNumber">3003<', 'type="JourneyNumber">3001<')
+    with pytest.raises(TimetableError, match="journey 3001 of 3 is planned twice on 2026-10-11"):
+        read_timetable(write_netex(tmp_path, text))
+
+
+def _with_conditions(journey: int, *names: str) -> str:
+    start = SMALL.index(f'<ServiceJourney id="NL:T:ServiceJourney:{journey}"')
+    end = SMALL.index("</validityConditions>", start)
+    refs = "".join(
+        f'<AvailabilityConditionRef ref="NL:T:AvailabilityCondition:{name}" version="1"/>'
+        for name in names
+    )
+    block = SMALL.index("<validityConditions>", start) + len("<validityConditions>")
+    return SMALL[:block] + refs + SMALL[end:]
+
+
+def _unavailable(name: str, text: str = SMALL) -> str:
+    start = text.index(f'<AvailabilityCondition id="NL:T:AvailabilityCondition:{name}"')
+    bits = text.index("<ValidDayBits>", start)
+    return text[:bits] + "<IsAvailable>false</IsAvailable>" + text[bits:]
+
+
 def test_missing_to_date_is_open_ended(tmp_path: Path) -> None:
     text = SMALL.replace("<ToDate>2026-10-11T00:00:00</ToDate>", "", 1)
     path = write_netex(tmp_path, text)
