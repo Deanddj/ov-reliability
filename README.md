@@ -58,6 +58,9 @@ The full schema is at [/docs](https://ov.deanj.dev/docs).
 | `unknown` | As missing, but the recording had a gap, the feed showed no trips at all, or the line has no real-time data (`meta.line.realtime`), so it can't be told |
 | `not_yet_due` | Not 15 minutes past its planned start yet |
 
+A `missing` trip was not seen, which doesn't prove it didn't run: a vehicle whose reporting is
+broken looks the same.
+
 Delays are the ones the operator reported, in seconds. Percentiles use the nearest rank, so each
 one is a delay that actually happened. A departure without a reported delay counts under
 `unknown_delay`; HTM rarely reports the arrival at a trip's last stop, so that stop usually has
