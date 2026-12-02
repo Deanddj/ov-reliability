@@ -142,6 +142,15 @@ def build_trips(
     return [trip for _, trip in trips]
 
 
+def is_cancelled(seen: Observations) -> bool:
+    return _latest_mutation(seen) == "CANCEL"
+
+
+def _latest_mutation(seen: Observations) -> str | None:
+    journey = [m for m in seen.mutations if m.mutation in _JOURNEY_MUTATIONS]
+    return max(journey, key=_mutation_order).mutation if journey else None
+
+
 def _status(
     plan: PlannedTrip,
     seen: Observations,
@@ -154,8 +163,7 @@ def _status(
     # What was observed wins over what was announced (decision 068).
     if seen.seen is not None or seen.events:
         return "ran"
-    journey = [m for m in seen.mutations if m.mutation in _JOURNEY_MUTATIONS]
-    latest = max(journey, key=_mutation_order).mutation if journey else None
+    latest = _latest_mutation(seen)
     if latest == "CANCEL":
         return "cancelled"
     due = plan.start + missing_after

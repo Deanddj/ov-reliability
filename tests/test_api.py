@@ -47,6 +47,9 @@ class FakeStore:
         default_factory=lambda: [Marker(local(7, 0, 0), "started", {"topics": ["/RIG/"]})]
     )
     loaded_until: dict[str, datetime] = field(default_factory=lambda: {"collector": NOW})
+    spans: list[tuple[datetime, datetime]] = field(
+        default_factory=lambda: [(local(1, 0, 0), local(31, 0, 0))]
+    )
     calls: list[str] = field(default_factory=list)
 
     def observations(
@@ -58,6 +61,16 @@ class FakeStore:
             for k, v in self.observed.items()
             if k.data_owner == owner and k.planning_number in planning_numbers
         }
+
+    def sighted(
+        self,
+        owner: str,
+        planning_numbers: Collection[str],
+        days: Collection[date],
+        tolerance: timedelta,
+    ) -> list[tuple[datetime, datetime]]:
+        self.calls.append(f"sighted {owner} {sorted(planning_numbers)} {len(days)}")
+        return self.spans
 
     def markers(self, recorder: str, start: datetime, end: datetime) -> list[Marker]:
         self.calls.append(f"markers {recorder}")
@@ -222,6 +235,7 @@ def test_trips_in_the_default_range(timetables: Path) -> None:
     }
     assert store.calls == [
         "observations HTM ['3', '53'] [datetime.date(2026, 10, 6), datetime.date(2026, 10, 7)]",
+        "sighted HTM ['3', '4', '53'] 3",
         "markers collector",
     ]
 
@@ -276,6 +290,18 @@ def test_a_gap_before_the_range_still_counts_for_the_trip(timetables: Path) -> N
         **{"from": "2026-10-07T07:04:00+02:00", "to": "2026-10-07T08:00:00+02:00"},
     )
     assert [(t["journey_number"], t["status"]) for t in body["trips"]] == [(53001, "unknown")]
+    assert body["meta"]["recorder_gaps"] == []
+
+
+def test_a_frozen_feed_gives_unknown(timetables: Path) -> None:
+    # Trip 53001 runs 07:00-07:05 and no trip of the feed is seen from 06:50 to 08:00.
+    store = FakeStore(spans=[(local(7, 5, 0), local(7, 6, 50))])
+    path, params = "/v1/lines/htm/tram/3/trips", {"from": "2026-10-07T06:00:00+02:00"}
+    body = get(client(timetables, store, feed_gap_minutes=5), path, **params)
+    assert [(t["journey_number"], t["status"]) for t in body["trips"]] == [(53001, "unknown")]
+    assert [g["reason"] for g in body["meta"]["recorder_gaps"]] == ["no_trips_seen"]
+    body = get(client(timetables, store), path, **params)
+    assert [(t["journey_number"], t["status"]) for t in body["trips"]] == [(53001, "missing")]
     assert body["meta"]["recorder_gaps"] == []
 
 

@@ -19,7 +19,7 @@ _ORDER = {
 @dataclass(frozen=True)
 class Gap:
     recorder: str
-    # None when the whole recorder was not recording.
+    # None when the gap is not about one topic.
     topic: str | None
     start: datetime
     end: datetime

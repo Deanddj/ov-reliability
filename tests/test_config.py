@@ -52,7 +52,7 @@ def test_repository_config_is_valid() -> None:
     assert api.timetables_of("htm") == ("htm", None)
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
-    assert sneltram.topics == ("/IVU/KV6posinfo", "/IVU/KV17cvlinfo")
+    assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
     metro = api.realtime_for("gvb", "metro", "52")
     assert metro is not None
     assert metro.recorder == "collector-siri"
@@ -297,6 +297,7 @@ def test_bad_ignored_planning_numbers_are_refused(entry: object) -> None:
         ("default_range_minutes", 0),
         ("max_range_days", 0),
         ("missing_after_minutes", 0),
+        ("feed_gap_minutes", 0),
         ("lines", []),
         ("unexpected", 1),
     ],

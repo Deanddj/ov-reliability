@@ -55,7 +55,7 @@ The full schema is at [/docs](https://ov.deanj.dev/docs).
 | `ran` | The tram reported at a stop |
 | `cancelled` | The operator cancelled it and it never showed up |
 | `missing` | It should have started 15 minutes ago and nothing was heard |
-| `unknown` | As missing, but the recording had a gap or the line has no real-time data (`meta.line.realtime`), so it can't be told |
+| `unknown` | As missing, but the recording had a gap, the feed showed no trips at all, or the line has no real-time data (`meta.line.realtime`), so it can't be told |
 | `not_yet_due` | Not 15 minutes past its planned start yet |
 
 Delays are the ones the operator reported, in seconds. Percentiles use the nearest rank, so each
