@@ -75,16 +75,22 @@ class NoTimetableError(Exception):
 def choose_files(
     headers: Iterable[TimetableHeader], operator: str, day: date
 ) -> list[TimetableHeader]:
-    newest: dict[str, TimetableHeader] = {}
-    for header in headers:
-        if header.operator != operator or not header.covers(day):
-            continue
-        current = newest.get(header.series)
-        # On a tie the later one wins: headers come in index order, and a republished file
-        # can keep its PublicationTimestamp.
-        if current is None or header.published_at >= current.published_at:
-            newest[header.series] = header
-    return sorted(newest.values(), key=lambda header: header.series)
+    """The files in force on `day`: per series the newest, then older ones that start later.
+
+    A newer publication can leave out lines from the day an older publication takes over, so
+    the older file counts from its own start (see `planned_trips`).
+    """
+    in_force = [h for h in headers if h.operator == operator and h.covers(day)]
+    # On a tie the later one wins: headers come in index order, and a republished file
+    # can keep its PublicationTimestamp.
+    in_force.reverse()
+    in_force.sort(key=lambda header: header.published_at, reverse=True)
+    chosen: dict[str, list[TimetableHeader]] = {}
+    for header in in_force:
+        picked = chosen.setdefault(header.series, [])
+        if not picked or header.valid_from > picked[-1].valid_from:
+            picked.append(header)
+    return [header for series in sorted(chosen) for header in chosen[series]]
 
 
 def line_numbers(timetable: TimetableFile, line: LineName) -> set[str]:
@@ -97,21 +103,28 @@ def line_numbers(timetable: TimetableFile, line: LineName) -> set[str]:
 
 
 def planned_trips(files: Iterable[TimetableFile], line: LineName, day: date) -> list[PlannedTrip]:
+    """The trips of `line`; `files` as `choose_files` orders them.
+
+    Within a series a planning number comes from the first file that has trips for it on `day`.
+    """
     trips: list[PlannedTrip] = []
-    found_in: dict[str, str] = {}
+    found_in: dict[str, TimetableHeader] = {}
+    supplied: set[str] = set()
     for timetable in files:
         file_name = timetable.header.file_name
         numbers = line_numbers(timetable, line)
         for number in sorted(numbers):
-            if number in found_in:
+            other = found_in.setdefault(number, timetable.header)
+            if other.series != timetable.header.series:
                 raise TimetableError(
-                    file_name, f"planning number {number} is also in {found_in[number]}"
+                    file_name, f"planning number {number} is also in {other.file_name}"
                 )
-            found_in[number] = file_name
+        numbers -= supplied
         corrected = 0
         for journey in timetable.journeys:
             if journey.planning_number not in numbers or day not in journey.days:
                 continue
+            supplied.add(journey.planning_number)
             start, was_corrected = to_utc(day, journey.start_day_offset, journey.start_clock)
             corrected += was_corrected
             profile = timetable.profiles[journey.profile]
@@ -168,7 +181,7 @@ def load_timetables(
     read: Callable[[Path], TimetableFile] = read_timetable,
     series: Collection[str] | None = None,
 ) -> list[TimetableFile]:
-    """The files of an operator that are in force on `day`, one per series.
+    """The files of an operator that are in force on `day`, as `choose_files` picks them.
 
     `series` limits them to those series, so files that aren't needed aren't parsed.
     """
