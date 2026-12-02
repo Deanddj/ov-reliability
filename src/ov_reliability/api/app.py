@@ -180,6 +180,12 @@ def create_app(
                 if trip.planning_number not in ignored
             ]
         if not numbers - ignored:
+            # `/v1/lines` lists today's lines; one the range's files lack has no trips there.
+            today = now.astimezone(LOCAL).date()
+            numbers |= {
+                n for t in _timetables(plans, timetables_of, today) for n in line_numbers(t, line)
+            }
+        if not numbers - ignored:
             raise HTTPException(404, f"line {operator}/{mode}/{code} is not in the timetable")
 
         observations: dict[TripKey, Observations] = {}
