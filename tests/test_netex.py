@@ -84,6 +84,48 @@ def test_profile_walks_timing_points_and_waits(tmp_path: Path) -> None:
     )
 
 
+def looped(*stops: int) -> str:
+    """SMALL with line 4 passing these stops and a wait of 20 minutes at stop 1."""
+    points = ""
+    for index, stop in enumerate(stops, start=1):
+        link = ""
+        if index < len(stops):
+            link = f'<OnwardTimingLinkRef ref="NL:T:TimingLink:{stop}-{stops[index]}" version="1"/>'
+        points += (
+            f'<StopPointInJourneyPattern id="NL:T:StopPointInJourneyPattern:4-{index}" version="1">'
+            f'<ScheduledStopPointRef ref="NL:T:ScheduledStopPoint:{stop}" version="1"/>'
+            f"{link}</StopPointInJourneyPattern>"
+        )
+    pattern = SMALL.index('<ServiceJourneyPattern id="NL:T:ServiceJourneyPattern:4"')
+    start = SMALL.index("<pointsInSequence>", pattern) + len("<pointsInSequence>")
+    text = SMALL[:start] + points + SMALL[SMALL.index("</pointsInSequence>", start) :]
+    demand = text.index('<TimeDemandType id="NL:T:TimeDemandType:3"')
+    end = text.index("</runTimes>", demand)
+    times = (
+        '<JourneyRunTime><TimingLinkRef ref="NL:T:TimingLink:2-1"/><RunTime>PT2M</RunTime>'
+        "</JourneyRunTime></runTimes><waitTimes><JourneyWaitTime>"
+        '<ScheduledStopPointRef ref="NL:T:ScheduledStopPoint:1"/><WaitTime>PT20M</WaitTime>'
+        "</JourneyWaitTime></waitTimes>"
+    )
+    return text[:end] + times + text[end + len("</runTimes>") :]
+
+
+def test_closing_layover_does_not_delay_the_start(tmp_path: Path) -> None:
+    timetable = read_timetable(write_netex(tmp_path, looped(1, 2, 1)))
+    found = {j.journey_number: j for j in timetable.journeys}
+    assert timetable.profiles[found[4001].profile].stops == (
+        Stop(1, "1001", "Alpha", 0, 0),
+        Stop(2, "1002", "Beta", 300, 300),
+        Stop(3, "1001", "Alpha", 420, 1620),
+    )
+
+
+def test_wait_at_a_repeated_point_before_the_end_is_ambiguous(tmp_path: Path) -> None:
+    path = write_netex(tmp_path, looped(1, 2, 1, 2))
+    with pytest.raises(TimetableError, match="ScheduledStopPoint:1 is passed more than once"):
+        read_timetable(path)
+
+
 def test_absent_direction_and_destination_are_none(tmp_path: Path) -> None:
     timetable = read_timetable(write_netex(tmp_path))
     found = {j.journey_number: j for j in timetable.journeys}
