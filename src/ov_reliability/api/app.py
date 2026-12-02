@@ -83,7 +83,7 @@ def create_app(
                         continue
                     if settings.serves(operator, line.mode, line.public_code):
                         names = grouped.setdefault((line.mode, line.public_code), {})
-                        names[number] = line.name
+                        names.setdefault(number, line.name)  # the newest file comes first
             for (mode, code), names in grouped.items():
                 numbers = sorted(names)
                 found.append(
