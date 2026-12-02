@@ -11,7 +11,15 @@ from ov_reliability.collector.records import Marker
 _ORDER = {
     event: rank
     for rank, event in enumerate(
-        ("stopped", "started", "disconnected", "connected", "silence_start", "silence_end")
+        (
+            "stopped",
+            "interrupted",
+            "started",
+            "disconnected",
+            "connected",
+            "silence_start",
+            "silence_end",
+        )
     )
 }
 
@@ -69,6 +77,10 @@ def gaps(
                 close(at)
                 running = False
                 open_gap(None, "stopped", at)
+            case "interrupted" if running:
+                close(at)
+                running = False
+                open_gap(None, "interrupted", at)
             case "disconnected" if running:
                 open_gap(None, "disconnected", at)
             case "connected":
@@ -79,7 +91,7 @@ def gaps(
                     open_gap(topic, "silence", at)
             case "silence_end":
                 close(at, marker.details.get("silent_topic"), "silence")
-            case "stopped" | "disconnected" | "silence_start":
+            case "stopped" | "interrupted" | "disconnected" | "silence_start":
                 pass
             case _:
                 raise ValueError(f"unknown marker {marker.event!r} of {recorder} at {at}")

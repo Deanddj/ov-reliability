@@ -64,7 +64,9 @@ def build_batch(
     today: date,
     window_days: int,
     floor: date | None,
+    previous_at: datetime | None = None,
 ) -> Batch:
+    """`previous_at` is when the record before the first of `records` was received."""
     oldest = window_start(today, window_days)
     newest = today + timedelta(days=1)
     events: list[tuple[StopEvent, Source]] = []
@@ -87,7 +89,12 @@ def build_batch(
         return allowed
 
     for record in records:
+        before, previous_at = previous_at, record.received_at
         if isinstance(record, Marker):
+            # A killed recorder writes no "stopped", so only the record before its restart
+            # tells when it went away. The gap rules ignore this after a clean stop.
+            if record.event == "started" and before is not None:
+                markers.append(MarkerRow(before, "interrupted", {}))
             markers.append(MarkerRow(record.received_at, record.event, record.details))
             continue
         siri = record.topic.endswith(_SIRI_TOPIC)

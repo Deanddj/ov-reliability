@@ -54,6 +54,23 @@ def test_open_gap_ends_at_until() -> None:
     assert gaps("collector", markers, TOPICS, at(0), at(60)) == [gap(20, 60, "stopped")]
 
 
+def test_interrupted_until_started() -> None:
+    # A killed recorder writes no "stopped"; the loader marks the last record before the restart.
+    markers = [started(-5), marker(20, "interrupted"), started(33)]
+    assert gaps("collector", markers, TOPICS, at(0), at(60)) == [gap(20, 33, "interrupted")]
+
+
+def test_range_that_starts_while_interrupted() -> None:
+    markers = [started(-30), marker(-5, "interrupted"), started(8)]
+    assert gaps("collector", markers, TOPICS, at(0), at(60)) == [gap(0, 8, "interrupted")]
+
+
+def test_interrupted_after_a_clean_stop_is_ignored() -> None:
+    # The loader marks every start; after a clean stop the last record is the "stopped" itself.
+    markers = [started(-5), marker(20, "stopped"), marker(20, "interrupted"), started(21)]
+    assert gaps("collector", markers, TOPICS, at(0), at(60)) == [gap(20, 21, "stopped")]
+
+
 def test_disconnected_until_connected() -> None:
     markers = [started(-5), marker(20, "disconnected"), marker(25, "connected")]
     assert gaps("collector", markers, TOPICS, at(0), at(60)) == [gap(20, 25, "disconnected")]
@@ -123,7 +140,15 @@ def test_started_without_topics_is_an_error() -> None:
         gaps("collector", [marker(5, "started")], TOPICS, at(0), at(60))
 
 
-EVENTS = ("stopped", "started", "disconnected", "connected", "silence_start", "silence_end")
+EVENTS = (
+    "stopped",
+    "interrupted",
+    "started",
+    "disconnected",
+    "connected",
+    "silence_start",
+    "silence_end",
+)
 SUBSCRIPTIONS = [["/RIG/"], ["/RIG/KV6"], ["/GVB/"], ["/RIG/KV6", "/RIG/KV17"]]
 
 
@@ -155,7 +180,7 @@ def recording(markers: list[Marker], topic: str, moment: datetime) -> bool:
         if item.event == "started":
             running, disconnected, silent = True, False, set()
             subscribed = item.details["topics"]
-        elif item.event == "stopped" and running:
+        elif item.event in ("stopped", "interrupted") and running:
             running = False
         elif item.event == "disconnected" and running:
             disconnected = True

@@ -1,5 +1,5 @@
 import base64
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from kv6xml import Event, Journey, kv6_message, kv17_message
 from sirixml import Vj, siri_message
@@ -54,6 +54,23 @@ def test_markers_are_kept_and_other_topics_skipped() -> None:
     batch = build([marker, Message(RECEIVED, "/RIG/KV15messages", "<not even xml")])
     assert batch.markers == (MarkerRow(RECEIVED, "started", marker.details),)
     assert batch.bad == ()
+
+
+def test_a_start_marks_the_record_before_it() -> None:
+    later = RECEIVED + timedelta(minutes=13)
+    start = Marker(later, "started", {"run_id": "r2", "topics": ["/RIG/KV6posinfo"]})
+    batch = build([Message(RECEIVED, "/RIG/KV15messages", "<ignored>"), start])
+    assert batch.markers == (
+        MarkerRow(RECEIVED, "interrupted", {}),
+        MarkerRow(later, "started", start.details),
+    )
+
+
+def test_a_start_first_in_a_batch_marks_the_last_record_of_the_one_before() -> None:
+    start = Marker(RECEIVED, "started", {"run_id": "r2", "topics": []})
+    before = RECEIVED - timedelta(minutes=13)
+    batch = build_batch([start], ["HTM"], TODAY, 90, None, previous_at=before)
+    assert batch.markers[0] == MarkerRow(before, "interrupted", {})
 
 
 def test_siri_estimated_timetables_are_loaded_as_siri() -> None:

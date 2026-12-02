@@ -9,7 +9,7 @@ from kv6xml import Event, kv6_message
 from test_store import contents
 
 from ov_reliability.collector.archive import ArchiveWriter
-from ov_reliability.collector.records import Message
+from ov_reliability.collector.records import Marker, Message
 from ov_reliability.config import ArchiveSource, LoaderConfig
 from ov_reliability.loader.__main__ import main, run
 from ov_reliability.loader.batch import build_batch
@@ -112,6 +112,22 @@ def test_run_loads_the_archive_and_logs_health(
     assert progress.data_until == datetime(2026, 10, 9, 8, tzinfo=UTC)
     assert "Last hour from collector: 2 records, 2 stop events" in caplog.text
     assert slept  # waited once it had caught up
+
+
+def test_a_restart_without_a_stop_is_marked_across_loader_restarts(
+    database: psycopg.Connection, tmp_path: Path
+) -> None:
+    archive(tmp_path, ["2026-10-08"])
+    run(database, settings(tmp_path), lambda: NOW, stop_after(2), lambda _: None)
+    writer = ArchiveWriter(tmp_path, flush_seconds=5)
+    writer.write(Marker(NOW, "started", {"run_id": "r2", "topics": ["/RIG/"]}))
+    writer.close()
+    run(database, settings(tmp_path), lambda: NOW, stop_after(2), lambda _: None)
+    markers = database.execute("SELECT event, at FROM recorder_markers ORDER BY at").fetchall()
+    assert markers == [
+        ("interrupted", datetime(2026, 10, 8, 8, tzinfo=UTC)),
+        ("started", NOW),
+    ]
 
 
 def test_replay_keeps_days_before_floor(

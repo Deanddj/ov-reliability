@@ -106,14 +106,15 @@ def run(
 ) -> int:
     followers: dict[str, Follower] = {}
     floors: dict[str, date | None] = {}
+    until: dict[str, datetime | None] = {}
     for archive in settings.archives:
         progress = read_progress(conn, archive.recorder)
         followers[archive.recorder] = Follower(archive.directory, progress.position)
         floors[archive.recorder] = progress.floor
+        until[archive.recorder] = progress.data_until
         log.info("Loading %s from %s", archive.recorder, progress.position)
 
     counts: dict[str, Counter[str]] = {recorder: Counter() for recorder in followers}
-    until: dict[str, datetime | None] = dict.fromkeys(followers)
     last_drop: datetime | None = None
     next_health = clock() + HOUR
     try:
@@ -126,7 +127,12 @@ def run(
                 if not found and position == before:
                     continue
                 batch = build_batch(
-                    found, settings.data_owners, today, settings.window_days, floors[recorder]
+                    found,
+                    settings.data_owners,
+                    today,
+                    settings.window_days,
+                    floors[recorder],
+                    previous_at=until[recorder],
                 )
                 data_until = found[-1].received_at if found else None
                 write_batch(conn, recorder, batch, position, data_until)
