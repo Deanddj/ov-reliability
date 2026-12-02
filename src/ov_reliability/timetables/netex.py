@@ -145,11 +145,17 @@ class _Pattern:
 
 
 @dataclass(frozen=True)
+class _Condition:
+    available: bool
+    days: frozenset[date]
+
+
+@dataclass(frozen=True)
 class _RawJourney:
     number: int
     pattern: str
     time_demand: str
-    condition: str
+    conditions: tuple[str, ...]
     start_clock: int
     start_day_offset: int
 
@@ -165,7 +171,7 @@ class _Reader:
         self.stops: dict[str, tuple[str, str]] = {}
         self.patterns: dict[str, _Pattern] = {}
         self.time_demands: dict[str, tuple[dict[str, Fraction], dict[str, Fraction]]] = {}
-        self.conditions: dict[str, frozenset[date]] = {}
+        self.conditions: dict[str, _Condition] = {}
         self.journeys: list[_RawJourney] = []
         self.durations: dict[str, Fraction] = {}
 
@@ -261,8 +267,13 @@ class _Reader:
     def _condition(self, element: ET.Element) -> None:
         start = _date(_child_text(element, "FromDate"))
         bits = element.findtext(_N + "ValidDayBits") or ""
-        self.conditions[_id(element)] = frozenset(
-            start + timedelta(days=i) for i, bit in enumerate(bits) if bit == "1"
+        # NeTEx's default is true; U-OV writes false for a trip that a diversion replaces.
+        available = element.findtext(_N + "IsAvailable") or "true"
+        if available not in ("true", "false"):
+            raise _ContentError(f"condition {_id(element)}: bad IsAvailable {available!r}")
+        self.conditions[_id(element)] = _Condition(
+            available == "true",
+            frozenset(start + timedelta(days=i) for i, bit in enumerate(bits) if bit == "1"),
         )
 
     def _journey(self, element: ET.Element) -> None:
@@ -272,15 +283,15 @@ class _Reader:
         hours, minutes, seconds = (int(part) for part in match.groups())
         # NeTEx's default offset is 0; HTM, GVB and RET always write it.
         offset = element.findtext(_N + "DepartureDayOffset") or "0"
-        condition = element.find(f"{_N}validityConditions/{_N}AvailabilityConditionRef")
-        if condition is None:
+        conditions = element.findall(f"{_N}validityConditions/{_N}AvailabilityConditionRef")
+        if not conditions:
             raise _ContentError(f"journey {_id(element)}: no AvailabilityConditionRef")
         self.journeys.append(
             _RawJourney(
                 number=_integer(_private_code(element, "JourneyNumber"), "JourneyNumber"),
                 pattern=_ref(_child(element, "ServiceJourneyPatternRef")),
                 time_demand=_ref(_child(element, "TimeDemandTypeRef")),
-                condition=_ref(condition),
+                conditions=tuple(_ref(condition) for condition in conditions),
                 start_clock=hours * 3600 + minutes * 60 + seconds,
                 start_day_offset=_integer(offset, "DepartureDayOffset"),
             )
@@ -304,6 +315,7 @@ class _Reader:
         profiles: dict[tuple[str, str], int] = {}
         profile_list: list[StopProfile] = []
         journeys: list[Journey] = []
+        planned: dict[tuple[str, int], set[date]] = {}
         for raw in self.journeys:
             pattern = _lookup(self.patterns, raw.pattern, "pattern")
             line_ref, _ = _lookup(self.routes, pattern.route, "route")
@@ -312,7 +324,13 @@ class _Reader:
             if key not in profiles:
                 profiles[key] = len(profile_list)
                 profile_list.append(self._profile(raw.pattern, raw.time_demand))
-            days = _lookup(self.conditions, raw.condition, "availability condition")
+            days = frozenset(day for day in self._days(raw.conditions) if header.covers(day))
+            taken = planned.setdefault((number, raw.number), set())
+            if not taken.isdisjoint(days):
+                raise _ContentError(
+                    f"journey {raw.number} of {number} is planned twice on {min(taken & days)}"
+                )
+            taken |= days
             journeys.append(
                 Journey(
                     planning_number=number,
@@ -320,10 +338,19 @@ class _Reader:
                     profile=profiles[key],
                     start_clock=raw.start_clock,
                     start_day_offset=raw.start_day_offset,
-                    days=frozenset(day for day in days if header.covers(day)),
+                    days=days,
                 )
             )
         return TimetableFile(header, lines, tuple(profile_list), tuple(journeys))
+
+    def _days(self, refs: tuple[str, ...]) -> frozenset[date]:
+        """The days of the available conditions, less those of the unavailable ones."""
+        runs: set[date] = set()
+        excluded: set[date] = set()
+        for ref in refs:
+            condition = _lookup(self.conditions, ref, "availability condition")
+            (runs if condition.available else excluded).update(condition.days)
+        return frozenset(runs - excluded)
 
     def _profile(self, pattern_id: str, time_demand_id: str) -> StopProfile:
         pattern = self.patterns[pattern_id]
