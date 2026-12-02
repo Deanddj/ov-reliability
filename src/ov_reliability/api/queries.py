@@ -1,7 +1,7 @@
 """Reading what the loader stored: observations, recorder markers and how far loading got."""
 
 from collections.abc import Collection
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import psycopg
 
@@ -53,6 +53,33 @@ class Reader:
             )
             for key in events.keys() | mutations.keys() | seen.keys()
         }
+
+    def sighted(
+        self,
+        owner: str,
+        planning_numbers: Collection[str],
+        days: Collection[date],
+        tolerance: timedelta,
+    ) -> list[tuple[datetime, datetime]]:
+        """The spans in which any of these trips was seen; pauses up to `tolerance` are joined."""
+        rows = self._conn.execute(
+            f"""
+            WITH seen AS (
+                SELECT first_seen_at, last_seen_at, max(last_seen_at) OVER (
+                    ORDER BY first_seen_at
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS covered
+                FROM trips_seen WHERE {_WHERE}
+            ), spans AS (
+                SELECT first_seen_at, last_seen_at,
+                       count(*) FILTER (WHERE covered IS NULL OR first_seen_at - covered > %s)
+                           OVER (ORDER BY first_seen_at ROWS UNBOUNDED PRECEDING) AS span
+                FROM seen
+            )
+            SELECT min(first_seen_at), max(last_seen_at) FROM spans GROUP BY span ORDER BY 1
+            """,
+            (owner, list(planning_numbers), list(days), tolerance),
+        )
+        return [(start, end) for start, end in rows]
 
     def markers(self, recorder: str, start: datetime, end: datetime) -> list[Marker]:
         """The markers up to `end`, from the last `started` at or before `start` on.

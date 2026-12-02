@@ -55,6 +55,9 @@ directory = "/data/archive-siri"
 default_range_minutes = 120
 max_range_days = 7
 missing_after_minutes = 15
+# When trips are due and none of the feed's trips is seen for this long, the feed is taken to be
+# frozen: it can stay connected and keep sending messages about old trips.
+feed_gap_minutes = 30
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
@@ -100,11 +103,12 @@ lines = ["uov/bus/*"]
 recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]
 
-# The Utrecht sneltram is published by its own supplier, with data owner CXX.
+# The Utrecht sneltram is published by its own supplier, with data owner CXX. Its KV17 comes
+# with that of the buses.
 [[api.realtime]]
 lines = ["uov/tram/*"]
 recorder = "collector"
-topics = ["/IVU/KV6posinfo", "/IVU/KV17cvlinfo"]
+topics = ["/IVU/KV6posinfo", "/CXX/KV17cvlinfo"]
 
 # The GVB metro is only published in SIRI. On days with a changed service (works) SIRI
 # numbers the journeys differently from the weekly timetable, so they are matched by time.

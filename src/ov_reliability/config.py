@@ -217,6 +217,7 @@ class ApiConfig(_Section):
     default_range_minutes: int = Field(ge=1)
     max_range_days: int = Field(ge=1)
     missing_after_minutes: int = Field(ge=1)
+    feed_gap_minutes: int = Field(ge=1)
     lines: LinePatterns = Field(min_length=1)
     no_realtime: LinePatterns
     # Kept as "operator/planning number" pairs (decision 069).

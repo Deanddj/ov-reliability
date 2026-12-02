@@ -51,6 +51,7 @@ def config_data(archive_dir: Path, timetables_dir: Path | None = None) -> dict[s
             "default_range_minutes": 120,
             "max_range_days": 7,
             "missing_after_minutes": 15,
+            "feed_gap_minutes": 30,
             "lines": ["htm/tram/3"],
             "no_realtime": ["gvb/ferry/*"],
             "ignore_planning_numbers": ["htm/54"],

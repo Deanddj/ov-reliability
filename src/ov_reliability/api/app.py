@@ -23,6 +23,7 @@ from ov_reliability.collector.records import Marker
 from ov_reliability.config import ApiConfig
 from ov_reliability.kv6.parse import TripKey
 from ov_reliability.stats.align import align_observations
+from ov_reliability.stats.feed import feed_gaps
 from ov_reliability.stats.gaps import Gap, gaps
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Observations, Trip, build_trips
@@ -42,6 +43,14 @@ class Store(Protocol):
     def observations(
         self, owner: str, planning_numbers: Collection[str], days: Collection[date]
     ) -> dict[TripKey, Observations]: ...
+
+    def sighted(
+        self,
+        owner: str,
+        planning_numbers: Collection[str],
+        days: Collection[date],
+        tolerance: timedelta,
+    ) -> list[tuple[datetime, datetime]]: ...
 
     def markers(self, recorder: str, start: datetime, end: datetime) -> list[Marker]: ...
 
@@ -148,13 +157,21 @@ def create_app(
         timetables_of = settings.timetables_of(operator)
         line = LineName(timetables_of[0], mode, code)
         ignored = settings.ignored(operator)
+        source = settings.realtime_for(operator, mode, code)
         planned: list[PlannedTrip] = []
         numbers: set[str] = set()
+        feed_numbers: set[str] = set()
         files: dict[str, list[str]] = {}
         for day in render.operating_days(since, until):
-            timetables = [
-                t for t in _timetables(plans, timetables_of, day) if line_numbers(t, line)
-            ]
+            day_files = _timetables(plans, timetables_of, day)
+            feed_numbers |= {
+                number
+                for timetable in day_files
+                for number, info in timetable.lines.items()
+                if source is not None
+                and settings.realtime_for(operator, info.mode, info.public_code) == source
+            }
+            timetables = [t for t in day_files if line_numbers(t, line)]
             files[day.isoformat()] = [t.header.file_name for t in timetables]
             numbers |= {n for t in timetables for n in line_numbers(t, line)}
             planned += [
@@ -165,17 +182,22 @@ def create_app(
         if not numbers - ignored:
             raise HTTPException(404, f"line {operator}/{mode}/{code} is not in the timetable")
 
-        source = settings.realtime_for(operator, mode, code)
         observations: dict[TripKey, Observations] = {}
         found_gaps: list[Gap] = []
+        sighted: list[tuple[datetime, datetime]] = []
+        feed_gap = timedelta(minutes=settings.feed_gap_minutes)
         until_by_recorder: dict[str, datetime] = {}
         if source is not None:
             # Gaps matter over each trip's whole window, which can start before the range.
             gaps_from = min([since, *(trip.start for trip in planned)])
             with connect() as store:
                 # Ignored planning numbers are read too: if they run, they show as unplanned.
-                observations = store.observations(
-                    line.operator.upper(), sorted(numbers), render.operating_days(since, until)
+                days = render.operating_days(since, until)
+                owner = line.operator.upper()
+                observations = store.observations(owner, sorted(numbers), days)
+                # The next day's first trips end a gap that runs past the last day.
+                sighted = store.sighted(
+                    owner, sorted(feed_numbers), [*days, max(days) + timedelta(days=1)], feed_gap
                 )
                 markers = store.markers(source.recorder, gaps_from, now)
                 until_by_recorder = {
@@ -189,6 +211,16 @@ def create_app(
             if source is not None and source.match_by_time
             else (observations, {})
         )
+        if source is not None and source.recorder in until_by_recorder:
+            found_gaps += feed_gaps(
+                source.recorder,
+                planned,
+                matched,
+                sighted,
+                until_by_recorder[source.recorder],
+                feed_gap,
+            )
+            found_gaps.sort(key=lambda gap: gap.start)
         found = build_trips(
             planned,
             matched,

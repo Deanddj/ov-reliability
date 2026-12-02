@@ -64,6 +64,25 @@ def test_observations_come_back_per_trip(database: psycopg.Connection) -> None:
     assert Reader(database).observations("RET", ["3"], [DAY]) == {}
 
 
+def test_sighted_joins_spans_and_pauses(database: psycopg.Connection) -> None:
+    store(
+        database,
+        seen=(
+            SeenSpan(trip(1), at(0), at(90)),
+            SeenSpan(trip(2), at(10), at(20)),
+            SeenSpan(trip(3, "4"), at(120), at(130)),
+            SeenSpan(trip(4), at(161), at(170)),
+            SeenSpan(trip(5, "9"), at(140), at(150)),
+        ),
+    )
+    reader, pause = Reader(database), timedelta(minutes=30)
+    assert reader.sighted("HTM", ["3", "4"], [DAY], pause) == [
+        (at(0), at(130)),
+        (at(161), at(170)),
+    ]
+    assert reader.sighted("RET", ["3"], [DAY], pause) == []
+
+
 def test_stop_events_are_read_from_the_index_alone(database: psycopg.Connection) -> None:
     store(database, events=(StopEvent(trip(1), "A", 0, "DEPARTURE", at(1), 42, at(1.1)),))
     # A tiny table would be read whole; this asks whether the index can answer on its own.
