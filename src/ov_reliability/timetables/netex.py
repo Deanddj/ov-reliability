@@ -332,10 +332,19 @@ class _Reader:
         if pattern.destination is not None:
             destination = _lookup(self.destinations, pattern.destination, "destination")
         runs, waits = _lookup(self.time_demands, time_demand_id, "time demand type")
+        refs = [point.ref for point in pattern.points]
+        for ref in waits:
+            # A wait names a point, not a visit: at a repeated point only the layover at the
+            # end is certain (decision 097).
+            if refs.count(ref) > 1 and ref != refs[-1]:
+                raise _ContentError(
+                    f"time demand type {time_demand_id}: {ref} is passed more than once"
+                )
         stops: list[Stop] = []
         arrival = Fraction(0)
-        for point in pattern.points:
-            departure = arrival + waits.get(point.ref, 0)
+        for index, point in enumerate(pattern.points):
+            waits_here = point.ref not in refs[index + 1 :]
+            departure = arrival + (waits.get(point.ref, 0) if waits_here else 0)
             if point.is_stop:
                 code, name = _lookup(self.stops, point.ref, "stop")
                 stops.append(Stop(len(stops) + 1, code, name, _whole(arrival), _whole(departure)))
