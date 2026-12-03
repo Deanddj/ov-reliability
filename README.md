@@ -72,6 +72,19 @@ none. A departure is `cancelled` when its stop was skipped or its whole trip was
 
     curl 'https://ov.deanj.dev/v1/lines/htm/tram/3/history?weekdays=mon,tue,wed,thu,fri&between=07:00-09:30&from_stop=Seghwaert&limits=-60,60,180,300'
 
+```json
+{
+  "direction": "inbound",
+  "trips": {"total": 300, "ran": 300, "cancelled": 0, "missing": 0, "unknown": 0},
+  "departures": {"total": 300, "known": 296, "unknown": 0, "skipped": 4,
+                 "p10": -22, "p50": 26, "p90": 101, "counts": [0, 215, 70, 9, 2]},
+  "arrivals": null
+}
+```
+
+On four weeks of weekday mornings every tram came. 215 of the 296 departures with a known delay
+were within a minute of the plan and 2 more than five minutes late.
+
 | Parameter | Meaning |
 |---|---|
 | `from_day`, `to_day` | Operating days, inclusive; default the 28 latest finished days, at most 90 |
