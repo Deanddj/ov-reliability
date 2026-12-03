@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import DirectionHistory
+from ov_reliability.stats.stops import stop_name
 from ov_reliability.stats.summary import DirectionSummary
 from ov_reliability.stats.trips import Status, Trip
 from ov_reliability.timetables.netex import LOCAL
@@ -179,6 +180,7 @@ class Meta(_Model):
 class DepartureOut(_Model):
     stop_code: str
     stop_name: str | None
+    stop: str | None = Field(description="The stop's name without its platform")
     sequence: int | None
     planned: str | None
     actual: str | None
@@ -292,6 +294,22 @@ class HistoryResponse(_Model):
     directions: list[DirectionHistoryOut]
 
 
+class StopLine(_Model):
+    mode: str
+    code: str
+    direction: str | None
+
+
+class StopOut(_Model):
+    operator: str
+    name: str
+    lines: list[StopLine]
+
+
+class StopsResponse(_Model):
+    stops: list[StopOut]
+
+
 def gap_out(gap: Gap) -> GapOut:
     return GapOut(
         recorder=gap.recorder,
@@ -316,6 +334,7 @@ def trip_out(trip: Trip) -> TripOut:
             DepartureOut(
                 stop_code=d.stop_code,
                 stop_name=d.stop_name,
+                stop=stop_name(d.stop_name) if d.stop_name is not None else None,
                 sequence=d.sequence,
                 planned=_maybe_local(d.planned),
                 actual=_maybe_local(d.actual),

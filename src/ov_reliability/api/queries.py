@@ -189,6 +189,17 @@ class Reader:
             ) in rows
         ]
 
+    def stop_patterns(self, days: int = 7) -> list[tuple[str, str, str, Pattern]]:
+        """Operator, mode, code and pattern of every trip of the latest computed days."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT operator, mode, code, pattern FROM day_trips"
+            " WHERE operating_day IN (SELECT DISTINCT operating_day FROM day_lines"
+            " ORDER BY operating_day DESC LIMIT %s)",
+            (days,),
+        ).fetchall()
+        patterns = self._patterns({row[3] for row in rows})
+        return [(operator, mode, code, patterns[p]) for operator, mode, code, p in rows]
+
     def _patterns(self, ids: Collection[int]) -> dict[int, Pattern]:
         rows = self._conn.execute(
             "SELECT id, direction, destination, stops FROM day_patterns WHERE id = ANY(%s)",

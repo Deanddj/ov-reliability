@@ -7,7 +7,7 @@ from pathlib import Path
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from netexfile import NAME, index_line, write_netex
+from netexfile import NAME, SMALL, index_line, write_netex
 from test_api import OFFSET, api_settings, get, key, local
 from test_queries import store as store_batch
 
@@ -227,3 +227,33 @@ def test_a_request_reads_one_snapshot(schema_url: str, database: psycopg.Connect
         assert len(reader.day_trips("htm", "tram", "3", DAY, DAY)) == 1
     with open_reader(schema_url) as reader:
         assert reader.computed_days("htm", DAY, DAY) == set()
+
+
+def test_stops(api: TestClient, database: psycopg.Connection) -> None:
+    assert get(api, "/v1/stops") == {"stops": []}
+    old = DAY - timedelta(days=7)
+    write(database, stored(1, old, ("Gone", "A")), day=old)
+    for i in range(1, 7):
+        write(database, day=DAY - timedelta(days=i))
+    write(
+        database,
+        stored(1, names=("CS (perron A)", "B")),
+        stored(2, names=("B", "CS (perron B)"), direction="inbound"),
+    )
+    lines = [
+        {"mode": "tram", "code": "3", "direction": direction}
+        for direction in ("inbound", "outbound")
+    ]
+    assert get(api, "/v1/stops") == {
+        "stops": [
+            {"operator": "htm", "name": "B", "lines": lines},
+            {"operator": "htm", "name": "CS", "lines": lines},
+        ]
+    }
+
+
+def test_departures_name_their_stop(api: TestClient, tmp_path: Path) -> None:
+    write_netex(tmp_path, SMALL.replace("<Name>Alpha</Name>", "<Name>Alpha spoor 1</Name>"))
+    params = {"from": "2026-10-07T05:00:00+02:00", "to": "2026-10-07T06:00:00+02:00"}
+    departure = get(api, "/v1/lines/htm/tram/3/trips", **params)["trips"][0]["departures"][0]
+    assert (departure["stop_name"], departure["stop"]) == ("Alpha spoor 1", "Alpha")

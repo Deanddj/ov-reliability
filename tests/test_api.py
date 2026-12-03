@@ -22,7 +22,7 @@ from ov_reliability.api.timetables import PlanCache
 from ov_reliability.collector.records import Marker
 from ov_reliability.config import ApiConfig
 from ov_reliability.kv6.parse import Mutation, StopEvent, TripKey
-from ov_reliability.stats.day import DayTrip
+from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Departure, Observations, Trip
 from ov_reliability.timetables.netex import LOCAL
@@ -95,6 +95,9 @@ class FakeStore:
     def day_trips(
         self, operator: str, mode: str, code: str, first: date, last: date
     ) -> list[DayTrip]:
+        return []
+
+    def stop_patterns(self) -> list[tuple[str, str, str, Pattern]]:
         return []
 
 
@@ -245,6 +248,7 @@ def test_trips_in_the_default_range(timetables: Path) -> None:
     assert trip["departures"][0] == {
         "stop_code": "1001",
         "stop_name": "Alpha",
+        "stop": "Alpha",
         "sequence": 1,
         "planned": "2026-10-07T07:00:00+02:00",
         "actual": "2026-10-07T07:00:40+02:00",
