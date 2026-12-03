@@ -243,6 +243,18 @@
             ],
             "title": "Sequence"
           },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stop's name without its platform",
+            "title": "Stop"
+          },
           "stop_code": {
             "title": "Stop Code",
             "type": "string"
@@ -262,6 +274,7 @@
         "required": [
           "stop_code",
           "stop_name",
+          "stop",
           "sequence",
           "planned",
           "actual",
@@ -761,6 +774,78 @@
           "departures"
         ],
         "title": "StopBlockOut",
+        "type": "object"
+      },
+      "StopLine": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "code",
+          "direction"
+        ],
+        "title": "StopLine",
+        "type": "object"
+      },
+      "StopOut": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StopLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator",
+          "name",
+          "lines"
+        ],
+        "title": "StopOut",
+        "type": "object"
+      },
+      "StopsResponse": {
+        "properties": {
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopOut"
+            },
+            "title": "Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stops"
+        ],
+        "title": "StopsResponse",
         "type": "object"
       },
       "SummaryResponse": {
@@ -1399,6 +1484,24 @@
           }
         },
         "summary": "Trips"
+      }
+    },
+    "/v1/stops": {
+      "get": {
+        "operationId": "stops_v1_stops_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stops"
       }
     }
   }

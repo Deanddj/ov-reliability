@@ -46,6 +46,7 @@ departures left more than 74 minutes late.
 | `GET /v1/lines/{operator}/{mode}/{code}/trips` | Every trip in a time range, with its status and departures |
 | `GET /v1/lines/{operator}/{mode}/{code}/summary` | Counts and delay percentiles per direction |
 | `GET /v1/lines/{operator}/{mode}/{code}/history` | Counts and delays over weeks of finished days, also from one stop to another |
+| `GET /v1/stops` | Every stop with the lines that call there |
 
 `from` and `to` take ISO 8601 times with an offset (`Z`, or `+02:00` sent as `%2B02:00`); the
 default is the last two hours, the maximum seven days. `direction` is `inbound` or `outbound`.
@@ -77,7 +78,7 @@ none. A departure is `cancelled` when its stop was skipped or its whole trip was
 | `direction` | `inbound` or `outbound` |
 | `weekdays` | Like `mon,tue`; the 00:30 tram on Saturday morning is Friday's |
 | `between` | Local time of the planned departure at `from_stop`, else of the trip's start; the end is not included; may run past midnight |
-| `from_stop`, `to_stop` | Stop names without their platform; only trips that call at both, in that order |
+| `from_stop`, `to_stop` | Names as in `/v1/stops`; only trips that call at both, in that order |
 | `limits` | Ascending delays in seconds, at most 10; `counts` holds one number per band between them |
 
 A value equal to a limit belongs to the band nearer to zero. A day without stored results (it

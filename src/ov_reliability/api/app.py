@@ -18,13 +18,16 @@ from ov_reliability.api.render import (
     Meta,
     MetaLine,
     RangeError,
+    StopLine,
+    StopOut,
+    StopsResponse,
     SummaryResponse,
     TripsResponse,
 )
 from ov_reliability.api.timetables import PlanCache
 from ov_reliability.config import ApiConfig
 from ov_reliability.days.finished import latest_finished
-from ov_reliability.stats.day import DayTrip
+from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import Filters, history
 from ov_reliability.stats.line import Store, line_trips, plan_line, served_lines
@@ -53,6 +56,8 @@ class ApiStore(Store, Protocol):
     def day_trips(
         self, operator: str, mode: str, code: str, first: date, last: date
     ) -> list[DayTrip]: ...
+
+    def stop_patterns(self) -> list[tuple[str, str, str, Pattern]]: ...
 
 
 type Direction = Literal["inbound", "outbound"]
@@ -197,6 +202,33 @@ def create_app(
             ),
             unplanned=sum(day.unplanned for day in counted) if whole else None,
             directions=[render.history_out(found) for found in history(trips, filters)],
+        )
+
+    @app.get("/v1/stops")
+    def stops() -> StopsResponse:
+        with connect() as store:
+            patterns = store.stop_patterns()
+        found: dict[tuple[str, str], set[tuple[str, str, str | None]]] = {}
+        for operator, mode, code, pattern in patterns:
+            if not settings.serves(operator, mode, code):
+                continue
+            for stop in pattern.stops:
+                key = (operator, stop_name(stop.stop_name))
+                found.setdefault(key, set()).add((mode, code, pattern.direction))
+        return StopsResponse(
+            stops=[
+                StopOut(
+                    operator=operator,
+                    name=name,
+                    lines=[
+                        StopLine(mode=mode, code=code, direction=direction)
+                        for mode, code, direction in sorted(
+                            lines, key=lambda line: (line[0], _code_order(line[1]), line[2] or "")
+                        )
+                    ],
+                )
+                for (operator, name), lines in sorted(found.items())
+            ]
         )
 
     def _request(
