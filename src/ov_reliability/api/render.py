@@ -1,11 +1,15 @@
 """Turning UTC records into responses: local times with an offset, and the requested range."""
 
-from datetime import UTC, date, datetime, timedelta
+import re
+from dataclasses import asdict
+from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ov_reliability.stats.gaps import Gap
+from ov_reliability.stats.history import DirectionHistory
 from ov_reliability.stats.summary import DirectionSummary
 from ov_reliability.stats.trips import Status, Trip
 from ov_reliability.timetables.netex import LOCAL
@@ -56,6 +60,67 @@ def _parse_time(name: str, value: str) -> datetime:
     if not _EARLIEST <= parsed <= _LATEST:
         raise RangeError(f"{name} is out of range: {value!r}")
     return parsed
+
+
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_BETWEEN = re.compile(r"(\d\d:\d\d)-(\d\d:\d\d)")
+_LIMIT = re.compile(r"[+-]?[0-9]{1,6}")
+MAX_LIMITS = 10
+
+
+def parse_days(
+    first: date | None, last: date | None, latest: date, longest: int
+) -> tuple[date, date]:
+    """The requested operating days, inclusive; by default the 28 up to `latest`."""
+    to = last if last is not None else latest
+    try:
+        since = first if first is not None else to - timedelta(days=27)
+    except OverflowError:
+        raise RangeError("to_day is out of range") from None
+    if since > to:
+        raise RangeError("from_day is after to_day")
+    if (to - since).days >= longest:
+        raise RangeError(f"the range is longer than {longest} days")
+    return since, to
+
+
+def parse_weekdays(value: str | None) -> frozenset[int] | None:
+    if value is None:
+        return None
+    names = value.split(",")
+    for name in names:
+        if name not in _WEEKDAYS:
+            raise RangeError(f"weekdays has {name!r}; use {','.join(_WEEKDAYS)}")
+    return frozenset(_WEEKDAYS.index(name) for name in names)
+
+
+def parse_between(value: str | None) -> tuple[time, time] | None:
+    if value is None:
+        return None
+    match = _BETWEEN.fullmatch(value)
+    try:
+        if match is None:
+            raise ValueError
+        start, end = time.fromisoformat(match[1]), time.fromisoformat(match[2])
+    except ValueError:
+        raise RangeError(f"between is not like 07:00-09:30: {value!r}") from None
+    if start == end:
+        raise RangeError("between starts and ends at the same time")
+    return start, end
+
+
+def parse_limits(value: str | None) -> tuple[int, ...]:
+    if value is None:
+        return ()
+    parts = value.split(",")
+    if not all(_LIMIT.fullmatch(part) for part in parts):
+        raise RangeError(f"limits is not a list of seconds: {value!r}")
+    limits = tuple(int(part) for part in parts)
+    if len(limits) > MAX_LIMITS:
+        raise RangeError(f"limits has more than {MAX_LIMITS} values")
+    if any(a >= b for a, b in pairwise(limits)):
+        raise RangeError("limits must be ascending")
+    return limits
 
 
 def operating_days(start: datetime, end: datetime) -> list[date]:
@@ -174,6 +239,59 @@ class SummaryResponse(_Model):
     directions: list[DirectionOut]
 
 
+class HistoryMeta(_Model):
+    line: MetaLine
+    from_day: date
+    to_day: date
+    days: list[date]
+    days_not_computed: list[date]
+    gaps: dict[date, list[GapOut]]
+    limits: list[int]
+    generated_at: str
+
+
+class StatusCountsOut(_Model):
+    total: int
+    ran: int
+    cancelled: int
+    missing: int
+    unknown: int
+
+
+class BlockOut(_Model):
+    total: int
+    known: int
+    unknown: int
+    skipped: int
+    p10: int | None
+    p50: int | None
+    p90: int | None
+    counts: list[int]
+
+
+class ArrivalBlockOut(BlockOut):
+    from_departure: int
+
+
+class StopBlockOut(_Model):
+    name: str
+    departures: BlockOut
+
+
+class DirectionHistoryOut(_Model):
+    direction: str | None
+    trips: StatusCountsOut
+    departures: BlockOut
+    arrivals: ArrivalBlockOut | None
+    stops: list[StopBlockOut]
+
+
+class HistoryResponse(_Model):
+    meta: HistoryMeta
+    unplanned: int | None
+    directions: list[DirectionHistoryOut]
+
+
 def gap_out(gap: Gap) -> GapOut:
     return GapOut(
         recorder=gap.recorder,
@@ -217,6 +335,10 @@ def direction_out(summary: DirectionSummary) -> DirectionOut:
         departures=DepartureCountsOut(**vars(summary.departures)),
         delay_seconds=PercentilesOut(**vars(summary.delay_seconds)),
     )
+
+
+def history_out(found: DirectionHistory) -> DirectionHistoryOut:
+    return DirectionHistoryOut.model_validate(asdict(found))
 
 
 def _maybe_local(at: datetime | None) -> str | None:

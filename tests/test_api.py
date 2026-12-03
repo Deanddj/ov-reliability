@@ -4,7 +4,7 @@ import re
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,10 +17,12 @@ from hypothesis import strategies as st
 from netexfile import NAME, SMALL, index_line, write_netex
 
 from ov_reliability.api.app import create_app
+from ov_reliability.api.queries import StoredLineDay
 from ov_reliability.api.timetables import PlanCache
 from ov_reliability.collector.records import Marker
 from ov_reliability.config import ApiConfig
 from ov_reliability.kv6.parse import Mutation, StopEvent, TripKey
+from ov_reliability.stats.day import DayTrip
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Departure, Observations, Trip
 from ov_reliability.timetables.netex import LOCAL
@@ -79,6 +81,22 @@ class FakeStore:
     def data_until(self) -> dict[str, datetime]:
         return self.loaded_until
 
+    def computed_days(self, operator: str, first: date, last: date) -> set[date]:
+        return set()
+
+    def has_line(self, operator: str, mode: str, code: str) -> bool:
+        return False
+
+    def line_days(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[StoredLineDay]:
+        return []
+
+    def day_trips(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[DayTrip]:
+        return []
+
 
 def api_settings(**changes: Any) -> ApiConfig:
     data = copy.deepcopy(config_data(Path("/tmp/archive"))["api"])
@@ -106,7 +124,8 @@ def make_app(
     def connect() -> Iterator[FakeStore]:
         yield used
 
-    return create_app(api_settings(**changes), connect, PlanCache(timetables), lambda: now)
+    plans = PlanCache(timetables)
+    return create_app(api_settings(**changes), connect, plans, lambda: now, time(9), 90)
 
 
 def client(

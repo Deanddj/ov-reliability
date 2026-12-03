@@ -45,6 +45,7 @@ departures left more than 74 minutes late.
 | `GET /v1/lines` | The lines served |
 | `GET /v1/lines/{operator}/{mode}/{code}/trips` | Every trip in a time range, with its status and departures |
 | `GET /v1/lines/{operator}/{mode}/{code}/summary` | Counts and delay percentiles per direction |
+| `GET /v1/lines/{operator}/{mode}/{code}/history` | Counts and delays over weeks of finished days, also from one stop to another |
 
 `from` and `to` take ISO 8601 times with an offset (`Z`, or `+02:00` sent as `%2B02:00`); the
 default is the last two hours, the maximum seven days. `direction` is `inbound` or `outbound`.
@@ -65,6 +66,27 @@ Delays are the ones the operator reported, in seconds. Percentiles use the neare
 one is a delay that actually happened. A departure without a reported delay counts under
 `unknown_delay`; HTM rarely reports the arrival at a trip's last stop, so that stop usually has
 none. A departure is `cancelled` when its stop was skipped or its whole trip was cancelled.
+
+### History
+
+    curl 'https://ov.deanj.dev/v1/lines/htm/tram/3/history?weekdays=mon,tue,wed,thu,fri&between=07:00-09:30&from_stop=Seghwaert&limits=-60,60,180,300'
+
+| Parameter | Meaning |
+|---|---|
+| `from_day`, `to_day` | Operating days, inclusive; default the 28 latest finished days, at most 90 |
+| `direction` | `inbound` or `outbound` |
+| `weekdays` | Like `mon,tue`; the 00:30 tram on Saturday morning is Friday's |
+| `between` | Local time of the planned departure at `from_stop`, else of the trip's start; the end is not included; may run past midnight |
+| `from_stop`, `to_stop` | Stop names without their platform; only trips that call at both, in that order |
+| `limits` | Ascending delays in seconds, at most 10; `counts` holds one number per band between them |
+
+A value equal to a limit belongs to the band nearer to zero. A day without stored results (it
+failed, isn't finished or lies outside the window) is listed in `meta.days_not_computed` and is in
+none of the counts. `unplanned` is `null` with a direction, time or stop filter, because unplanned
+trips have none of these. `arrivals` counts the arrival at
+`to_stop`; where none was reported the departure there stands in (`from_departure` says how often),
+because a vehicle that drives past a stop reports no arrival. The last stop has no departure, so it
+stays unknown.
 
 ## How it works
 
