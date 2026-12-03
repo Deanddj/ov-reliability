@@ -2,8 +2,9 @@
 
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
+from threading import Lock
 from typing import Annotated, Literal, Protocol
 
 from fastapi import FastAPI, HTTPException, Query
@@ -11,6 +12,9 @@ from fastapi import FastAPI, HTTPException, Query
 from ov_reliability.api import render
 from ov_reliability.api.queries import StoredLineDay
 from ov_reliability.api.render import (
+    BlockOut,
+    BusiestLineOut,
+    BusiestResponse,
     HistoryMeta,
     HistoryResponse,
     LineOut,
@@ -29,7 +33,7 @@ from ov_reliability.config import ApiConfig
 from ov_reliability.days.finished import latest_finished
 from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.gaps import Gap
-from ov_reliability.stats.history import Filters, history
+from ov_reliability.stats.history import Filters, departures_block, history
 from ov_reliability.stats.line import Store, line_trips, plan_line, served_lines
 from ov_reliability.stats.stops import stop_name
 from ov_reliability.stats.summary import summarise
@@ -59,10 +63,15 @@ class ApiStore(Store, Protocol):
 
     def stop_patterns(self) -> list[tuple[str, str, str, Pattern]]: ...
 
+    def ran_counts(self, first: date, last: date) -> list[tuple[str, str, str, int]]: ...
+
+    def days_version(self, first: date, last: date) -> tuple[int, datetime | None]: ...
+
 
 type Direction = Literal["inbound", "outbound"]
 
 TIME_HELP = "ISO 8601 with a UTC offset; send '+' as %2B"
+BUSIEST_DAYS = 28
 
 
 @dataclass(frozen=True)
@@ -203,6 +212,50 @@ def create_app(
             unplanned=sum(day.unplanned for day in counted) if whole else None,
             directions=[render.history_out(found) for found in history(trips, filters)],
         )
+
+    # Reading all the lines takes seconds, and the answer only changes with the stored days.
+    # One answer is kept: a caller's own limits replace it.
+    kept: dict[tuple[object, ...], BusiestResponse] = {}
+    computing = Lock()
+
+    @app.get("/v1/busiest")
+    def busiest(
+        limits: Annotated[str | None, Query(description="seconds, like -60,60,180")] = None,
+    ) -> BusiestResponse:
+        try:
+            wanted = render.parse_limits(limits)
+        except RangeError as exc:
+            raise HTTPException(422, str(exc)) from None
+        last = latest_finished(clock(), compute_after)
+        first = last - timedelta(days=BUSIEST_DAYS - 1)
+        with computing, connect() as store:
+            key = (last, wanted, store.days_version(first, last))
+            if key not in kept:
+                found = _busiest(store, first, last, wanted)
+                kept.clear()
+                kept[key] = found
+            return kept[key]
+
+    def _busiest(
+        store: ApiStore, first: date, last: date, limits: tuple[int, ...]
+    ) -> BusiestResponse:
+        ranked: dict[str, list[tuple[int, str, str]]] = {}
+        for operator, mode, code, ran in store.ran_counts(first, last):
+            line = (operator, mode, code)
+            if settings.serves(*line) and settings.realtime_for(*line) is not None:
+                ranked.setdefault(operator, []).append((ran, mode, code))
+        lines: list[BusiestLineOut] = []
+        for operator, found in sorted(ranked.items()):
+            found.sort(key=lambda line: (-line[0], line[1], _code_order(line[2])))
+            for ran, mode, code in found[: settings.busiest_per_operator]:
+                trips = store.day_trips(operator, mode, code, first, last)
+                block = BlockOut.model_validate(asdict(departures_block(trips, limits)))
+                lines.append(
+                    BusiestLineOut(
+                        operator=operator, mode=mode, code=code, trips=ran, departures=block
+                    )
+                )
+        return BusiestResponse(from_day=first, to_day=last, limits=list(limits), lines=lines)
 
     @app.get("/v1/stops")
     def stops() -> StopsResponse:

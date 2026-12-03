@@ -294,6 +294,21 @@ class HistoryResponse(_Model):
     directions: list[DirectionHistoryOut]
 
 
+class BusiestLineOut(_Model):
+    operator: str
+    mode: str
+    code: str
+    trips: int
+    departures: BlockOut
+
+
+class BusiestResponse(_Model):
+    from_day: date
+    to_day: date
+    limits: list[int]
+    lines: list[BusiestLineOut]
+
+
 class StopLine(_Model):
     mode: str
     code: str

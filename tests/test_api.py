@@ -100,6 +100,12 @@ class FakeStore:
     def stop_patterns(self) -> list[tuple[str, str, str, Pattern]]:
         return []
 
+    def ran_counts(self, first: date, last: date) -> list[tuple[str, str, str, int]]:
+        return []
+
+    def days_version(self, first: date, last: date) -> tuple[int, datetime | None]:
+        return (0, None)
+
 
 def api_settings(**changes: Any) -> ApiConfig:
     data = copy.deepcopy(config_data(Path("/tmp/archive"))["api"])

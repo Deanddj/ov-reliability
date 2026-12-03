@@ -200,6 +200,26 @@ class Reader:
         patterns = self._patterns({row[3] for row in rows})
         return [(operator, mode, code, patterns[p]) for operator, mode, code, p in rows]
 
+    def ran_counts(self, first: date, last: date) -> list[tuple[str, str, str, int]]:
+        """Operator, mode, code and number of trips that ran, over these operating days."""
+        rows = self._conn.execute(
+            "SELECT operator, mode, code, count(*) FROM day_trips"
+            " WHERE operating_day BETWEEN %s AND %s AND status = 'ran'"
+            " GROUP BY operator, mode, code",
+            (first, last),
+        )
+        return [(operator, mode, code, ran) for operator, mode, code, ran in rows]
+
+    def days_version(self, first: date, last: date) -> tuple[int, datetime | None]:
+        """Changes when a day of this range is stored, recomputed or deleted."""
+        row = self._conn.execute(
+            "SELECT count(*), max(computed_at) FROM day_lines"
+            " WHERE operating_day BETWEEN %s AND %s",
+            (first, last),
+        ).fetchone()
+        assert row is not None
+        return row[0], row[1]
+
     def _patterns(self, ids: Collection[int]) -> dict[int, Pattern]:
         rows = self._conn.execute(
             "SELECT id, direction, destination, stops FROM day_patterns WHERE id = ANY(%s)",

@@ -79,6 +79,14 @@ def history(trips: Sequence[DayTrip], filters: Filters) -> list[DirectionHistory
     return [_direction(direction, counted[direction], filters) for direction in order]
 
 
+def departures_block(trips: Sequence[DayTrip], limits: Sequence[int]) -> Block:
+    """The departures at all stops of all trips, whatever their direction."""
+    tally = _Tally()
+    for trip in trips:
+        tally.add_departures(trip)
+    return tally.block(limits)
+
+
 @dataclass(frozen=True)
 class _Route:
     """Where a pattern's stops are."""
@@ -140,6 +148,12 @@ class _Tally:
         else:
             self.delays.append(delay)
 
+    def add_departures(self, trip: DayTrip) -> None:
+        delays = trip.departure_delays or (None,) * len(trip.pattern.stops)
+        skipped = trip.skipped or ()
+        for i, delay in enumerate(delays):
+            self.add(delay, i in skipped)
+
     def block(self, limits: Sequence[int]) -> Block:
         values = sorted(self.delays)
         # A limit belongs to the band nearer to zero: 60 is not more than 60, nor -60 earlier.
@@ -169,8 +183,7 @@ def _direction(
         delays = trip.departure_delays or (None,) * count
         skipped = trip.skipped or ()
         if route.board is None:
-            for i, delay in enumerate(delays):
-                departures.add(delay, i in skipped)
+            departures.add_departures(trip)
         else:
             departures.add(delays[route.board], route.board in skipped)
         for name, i in route.visits.items():
