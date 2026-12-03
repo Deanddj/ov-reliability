@@ -16,7 +16,7 @@ import pytest
 from conftest import FIXTURES
 
 from ov_reliability.config import TimetablesConfig
-from ov_reliability.timetables.archiver import Archiver, FetchError, http_fetch
+from ov_reliability.timetables.archiver import LAST_CHECK_NAME, Archiver, FetchError, http_fetch
 from ov_reliability.timetables.store import INDEX_NAME, TimetableStore
 
 NOW = datetime(2026, 10, 8, 14, 0, tzinfo=UTC)
@@ -310,3 +310,22 @@ disk_warning_gb = 0
     finally:
         process.kill()
         process.wait()
+
+
+@pytest.mark.parametrize("listed", [("gvb", "htm"), ("gvb",)])
+def test_last_check_is_only_touched_when_every_operator_succeeded(
+    tmp_path: Path, listed: tuple[str, ...]
+) -> None:
+    subject = archiver(tmp_path, FakeServer({f"{BASE}{name}/": listing() for name in listed}))
+    stop = threading.Event()
+    subject._wait = lambda seconds, should_stop: stop.set()  # type: ignore[method-assign]
+    subject.run(stop.is_set)
+    assert (tmp_path / LAST_CHECK_NAME).exists() == (len(listed) == 2)
+
+
+def test_last_check_file_does_not_disturb_the_archive(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / LAST_CHECK_NAME).touch()
+    TimetableStore(tmp_path, lambda: NOW).open()
+    assert caplog.records == []

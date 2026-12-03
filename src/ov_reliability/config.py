@@ -51,10 +51,7 @@ class MonitoringConfig(_Section):
     @field_validator("service_hours", mode="before")
     @classmethod
     def _parse_service_hours(cls, value: object) -> tuple[time, time]:
-        if not isinstance(value, list | tuple) or len(value) != 2:
-            raise ValueError('service_hours must be two "HH:MM" strings')
-        start, end = value
-        return _parse_hhmm(start), _parse_hhmm(end)
+        return _parse_hours(value)
 
 
 OPERATOR = re.compile(r"^[a-z0-9-]+$")
@@ -297,6 +294,48 @@ class ApiConfig(_Section):
         return {number for owner, number in self.ignore_planning_numbers if owner == operator}
 
 
+class MonitorSource(_Section):
+    recorder: str
+    # Europe/Amsterdam, for a recorder whose source is quiet at night; absent: checked all day.
+    service_hours: tuple[time, time] | None = None
+
+    @field_validator("service_hours", mode="before")
+    @classmethod
+    def _parse_service_hours(cls, value: object) -> object:
+        return None if value is None else _parse_hours(value)
+
+
+class MonitorFeed(_Section):
+    name: str = Field(pattern=OPERATOR.pattern)
+    lines: LinePatterns = Field(min_length=1)
+
+
+class MonitorConfig(_Section):
+    ping_url: str = Field(pattern=r"^https://.*[^/]$")
+    interval_minutes: int = Field(ge=1)
+    timeout_seconds: float = Field(ge=1)
+    data_minutes: int = Field(ge=1)
+    feed_minutes: int = Field(ge=1)
+    feed_hours: tuple[time, time]
+    days_due: time
+    days_back: int = Field(ge=1)
+    timetables_hours: int = Field(ge=1)
+    min_free_gb: float = Field(ge=0)
+    website: tuple[str, ...] = Field(min_length=1)
+    data: tuple[MonitorSource, ...] = Field(min_length=1)
+    feeds: tuple[MonitorFeed, ...] = Field(min_length=1)
+
+    @field_validator("feed_hours", mode="before")
+    @classmethod
+    def _parse_feed_hours(cls, value: object) -> tuple[time, time]:
+        return _parse_hours(value)
+
+    @field_validator("days_due", mode="before")
+    @classmethod
+    def _parse_days_due(cls, value: object) -> time:
+        return _parse_hhmm(value)
+
+
 class Config(_Section):
     # Other services' sections are ignored here, so a mistake in one of them can't stop the
     # collector. Each service validates only the sections it uses.
@@ -362,9 +401,49 @@ def load_api_config(path: Path) -> ApiConfig:
     return api
 
 
+def load_monitor_config(path: Path) -> MonitorConfig:
+    data = _read_toml(path)
+    if "monitor" not in data:
+        raise ValueError(f"{path} has no [monitor] section")
+    monitor = MonitorConfig.model_validate(data["monitor"])
+    loader = load_loader_config(path)
+    if sorted(s.recorder for s in monitor.data) != sorted(a.recorder for a in loader.archives):
+        raise ValueError("[[monitor.data]] must name every recorder of [[loader.archives]] once")
+    api = load_api_config(path)
+    feeds = [pattern for feed in monitor.feeds for pattern in feed.lines]
+    for line in api.lines:
+        # A line outside every feed could freeze without an alert.
+        if sum(pattern.covers(line) for pattern in feeds) != 1:
+            raise ValueError(f"line {line} must be in exactly one [[monitor.feeds]] entry")
+    for feed in monitor.feeds:
+        if len({pattern.operator for pattern in feed.lines}) != 1:
+            raise ValueError(f"feed {feed.name!r} must be of one operator")
+        if len({_feed_source(api, pattern) for pattern in feed.lines}) != 1:
+            raise ValueError(f"feed {feed.name!r} must have one real-time source")
+    return monitor
+
+
+def _feed_source(api: ApiConfig, line: LinePattern) -> RealtimeSource:
+    for source in api.realtime:
+        if any(pattern.covers(line) for pattern in source.lines):
+            return source
+    raise ValueError(f"feed line {line} is in no [[api.realtime]] entry")
+
+
+def feed_recorder(api: ApiConfig, feed: MonitorFeed) -> str:
+    return _feed_source(api, feed.lines[0]).recorder
+
+
 def _read_toml(path: Path) -> dict[str, object]:
     with path.open("rb") as file:
         return tomllib.load(file)
+
+
+def _parse_hours(value: object) -> tuple[time, time]:
+    if not isinstance(value, list | tuple) or len(value) != 2:
+        raise ValueError('service hours must be two "HH:MM" strings')
+    start, end = value
+    return _parse_hhmm(start), _parse_hhmm(end)
 
 
 def _parse_hhmm(value: object) -> time:

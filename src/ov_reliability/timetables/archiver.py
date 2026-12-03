@@ -15,6 +15,7 @@ from ov_reliability.timetables.store import BadDownloadError, StoreOutcome, Time
 log = logging.getLogger(__name__)
 
 EXIT_OK = 0
+LAST_CHECK_NAME = "last_check"
 _WAIT_STEP_SECONDS = 1.0
 USER_AGENT = "ov-reliability timetable archive"
 
@@ -71,7 +72,11 @@ class Archiver:
         operators = ", ".join(self._config.operators)
         log.info("Checking %s every %d minutes", operators, self._config.check_minutes)
         while not should_stop():
-            self._report(self.check(should_stop))
+            summary = self.check(should_stop)
+            self._report(summary)
+            if not summary.failed_operators and not should_stop():
+                # The monitor reads its age; a check that finds nothing new leaves no other trace.
+                (self._config.directory / LAST_CHECK_NAME).touch()
             self._wait(self._config.check_minutes * 60, should_stop)
         log.info("Stopped")
         return EXIT_OK

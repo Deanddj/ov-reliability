@@ -16,10 +16,12 @@ from ov_reliability.config import (
     LinePattern,
     LoaderConfig,
     TimetablesConfig,
+    feed_recorder,
     load_api_config,
     load_config,
     load_days_config,
     load_loader_config,
+    load_monitor_config,
     load_timetables_config,
 )
 
@@ -72,6 +74,54 @@ def test_days_section(tmp_path: Path) -> None:
     path.write_text("[api]\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"no \[days\] section"):
         load_days_config(path)
+
+
+def test_monitor_section() -> None:
+    monitor = load_monitor_config(REPO_ROOT / "config.toml")
+    api = load_api_config(REPO_ROOT / "config.toml")
+    assert [(feed.name, feed_recorder(api, feed)) for feed in monitor.feeds] == [
+        ("htm", "collector"),
+        ("ret", "collector"),
+        ("gvb", "collector"),
+        ("gvb-metro", "collector-siri"),
+        ("uov-bus", "collector"),
+        ("uov-tram", "collector"),
+    ]
+    siri = load_config(REPO_ROOT / "config.siri.toml").monitoring.service_hours
+    assert {s.recorder: s.service_hours for s in monitor.data} == {
+        "collector": None,
+        "collector-siri": siri,
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('lines = ["uov/tram/*"]\n\n[api]', 'lines = ["uov/tram/20"]\n\n[api]', "exactly one"),
+        ('lines = ["uov/tram/*"]\n\n[api]', 'lines = ["uov/*/*"]\n\n[api]', "exactly one"),
+        ('"gvb/bus/*"]\n\n[[monitor', '"gvb/bus/*", "htm/bus/1"]\n\n[[monitor', "one operator"),
+        ('lines = ["gvb/metro/*"]\n\n[[monitor', 'lines = ["gvb/*/*"]\n\n[[monitor', "exactly one"),
+        ('recorder = "collector-siri"\n# SIRI', 'recorder = "other"\n# SIRI', "every recorder"),
+        ('days_due = "12:00"', 'days_due = "noon"', "HH:MM"),
+        ('ping_url = "https', 'ping_url = "http', "ping_url"),
+    ],
+)
+def test_invalid_monitor_sections_are_refused(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path = tmp_path / "config.toml"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_monitor_config(path)
+
+
+def test_missing_monitor_section_is_an_error(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("[api]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"no \[monitor\] section"):
+        load_monitor_config(path)
 
 
 def test_siri_config_is_valid() -> None:

@@ -165,3 +165,23 @@ A stored day stays as it was computed. After a rule fix or a replay, compute it 
 can't be computed yet are named as an ERROR:
 
     docker compose run --rm days /app/.venv/bin/python -m ov_reliability.days recompute 2026-11-01 2026-11-30
+
+## Monitoring
+
+The `monitor` service runs these checks every `interval_minutes` and reports each to healthchecks.io.
+A failing check logs a WARNING and reports the reason.
+
+| Check | Fails when |
+|---|---|
+| `data-<recorder>` | the newest loaded message is too old: the recorder, the loader or the database stopped |
+| `feed-<name>` | no trip of today's operating day was seen for `feed_minutes`; a frozen feed can stay connected |
+| `days` | one of the last finished days isn't computed |
+| `timetables` | no check in which every operator succeeded for `timetables_hours` |
+| `disk` | less than `min_free_gb` is free |
+| `website` | a page fails twice in a row, requested from the server itself |
+
+A check that can't be measured reports nothing, so healthchecks.io raises it once its grace time is
+over. Only `data-*` reports an unreachable database. At healthchecks.io every check has a period
+of 5 minutes and a grace time of 15 minutes (`data-*`, `website`) or 1 hour (the rest).
+
+    docker compose logs --since 2h monitor
