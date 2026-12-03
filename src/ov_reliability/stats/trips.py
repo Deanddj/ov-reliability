@@ -88,10 +88,15 @@ def build_trips(
         )
         planned_keys.add(key)
         seen = observations.get(key, Observations())
+        only_closed = _only_closed(plan, seen)
+        if only_closed:
+            seen = Observations(mutations=seen.mutations)
         departures = _in_range(_planned_departures(plan, seen, names), start, end)
         if not any(departure.sequence is not None for departure in departures):
             continue
         status = _status(plan, seen, gaps, data_until, now, missing_after, realtime)
+        if only_closed and status == "missing":
+            status = "unknown"
         if status == "cancelled":
             # Every stop of a cancelled trip was called off, as seen from the platform.
             departures = tuple(replace(departure, cancelled=True) for departure in departures)
@@ -142,6 +147,21 @@ def build_trips(
         )
     trips.sort(key=lambda item: (item[0], item[1].planning_number, item[1].journey_number))
     return [trip for _, trip in trips]
+
+
+def _only_closed(plan: PlannedTrip, seen: Observations) -> bool:
+    """Whether the trip's only sign of life is an arrival at its last stop.
+
+    GVB closes forgotten trips hours later with such an arrival, so it doesn't show that the
+    trip ran.
+    """
+    codes = [stop.stop_code for stop in plan.stops]
+    end = (codes[-1], codes.count(codes[-1]) - 1)
+    return (
+        bool(seen.events)
+        and all(e.event == "ARRIVAL" and (e.stop_code, e.passage) == end for e in seen.events)
+        and (seen.seen is None or seen.seen[0] >= min(e.event_at for e in seen.events))
+    )
 
 
 def is_cancelled(seen: Observations) -> bool:

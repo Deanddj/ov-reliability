@@ -376,6 +376,20 @@ def test_reinforcement_trips_are_refused() -> None:
         build({key(1, reinforcement=4): found})
 
 
+def test_a_trip_seen_only_at_its_end_may_not_have_run() -> None:
+    closed = event("C", "ARRIVAL", 90, 5160)
+    trip = only(build({key(): observed(closed, closed)}))
+    assert trip.status == "unknown"
+    assert all(d.delay_seconds is None and d.actual is None for d in trip.departures)
+    cancelled = observed(closed, mutations=[mutation("CANCEL", -5)])
+    assert only(build({key(): cancelled})).status == "cancelled"
+    # Anything else that was seen of it shows that it ran.
+    ran = observed(event("B", "DEPARTURE", 3), closed)
+    assert only(build({key(): ran})).status == "ran"
+    onstop = Observations((closed,), (), (at(0), at(90)))
+    assert only(build({key(): onstop})).status == "ran"
+
+
 # Properties over generated plans, observations, gaps and clocks.
 
 STOPS = ("A", "B", "C", "D")
@@ -445,6 +459,10 @@ def test_statuses_follow_the_contract(
     for trip in trips:
         seen = observations.get(key(trip.journey_number), Observations())
         observed_trip = seen.seen is not None or bool(seen.events)
+        if trip.planned and seen.events:
+            last = _plan_of(trip, plans).stops[-1].stop_code
+            if all((e.stop_code, e.event) == (last, "ARRIVAL") for e in seen.events):
+                observed_trip = False
         # The status is decided on the whole trip, whatever the range.
         assert trip.status == whole[trip.journey_number]
         assert (trip.status == "ran") == observed_trip
