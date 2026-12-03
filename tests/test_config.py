@@ -18,6 +18,7 @@ from ov_reliability.config import (
     TimetablesConfig,
     load_api_config,
     load_config,
+    load_days_config,
     load_loader_config,
     load_timetables_config,
 )
@@ -60,6 +61,17 @@ def test_repository_config_is_valid() -> None:
     assert metro.match_by_time
     assert not sneltram.match_by_time
     assert ("htm", "54") in api.ignore_planning_numbers
+
+
+def test_days_section(tmp_path: Path) -> None:
+    assert load_days_config(REPO_ROOT / "config.toml").compute_after == time(9)
+    path = tmp_path / "config.toml"
+    path.write_text('[days]\ncompute_after = "9 am"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="HH:MM"):
+        load_days_config(path)
+    path.write_text("[api]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"no \[days\] section"):
+        load_days_config(path)
 
 
 def test_siri_config_is_valid() -> None:

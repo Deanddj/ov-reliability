@@ -129,6 +129,15 @@ class LoaderConfig(_Section):
         return archives
 
 
+class DaysConfig(_Section):
+    compute_after: time
+
+    @field_validator("compute_after", mode="before")
+    @classmethod
+    def _parse_compute_after(cls, value: object) -> time:
+        return _parse_hhmm(value)
+
+
 MODE = re.compile(r"^[a-z]+$")
 CODE = re.compile(r"^[^/\s*]+$")
 
@@ -323,6 +332,13 @@ def load_loader_config(path: Path) -> LoaderConfig:
     if "loader" not in data:
         raise ValueError(f"{path} has no [loader] section")
     return LoaderConfig.model_validate(data["loader"])
+
+
+def load_days_config(path: Path) -> DaysConfig:
+    data = _read_toml(path)
+    if "days" not in data:
+        raise ValueError(f"{path} has no [days] section")
+    return DaysConfig.model_validate(data["days"])
 
 
 def load_api_config(path: Path) -> ApiConfig:
