@@ -43,6 +43,8 @@ class Departure:
     delay_seconds: int | None
     event: StopEventType | None
     cancelled: bool
+    # Of the passage's first ARRIVAL; None outside the planned pattern.
+    arrival_delay_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -192,7 +194,8 @@ def _planned_departures(
         passages.add(passage)
         found = events.get(passage, [])
         # At the last stop the first ARRIVAL, elsewhere the last DEPARTURE (decision 067).
-        event = _first(found, "ARRIVAL") if index == last else _last(found, "DEPARTURE")
+        arrival = _first(found, "ARRIVAL")
+        event = arrival if index == last else _last(found, "DEPARTURE")
         departures.append(
             _departure(
                 stop.stop_code,
@@ -201,6 +204,7 @@ def _planned_departures(
                 _planned_time(plan, index),
                 event,
                 cancelled=passage in skipped and not found,
+                arrival=arrival,
             )
         )
     return departures + _extra_departures(seen, passages, names)
@@ -228,6 +232,7 @@ def _departure(
     planned: datetime | None,
     event: StopEvent | None,
     cancelled: bool,
+    arrival: StopEvent | None = None,
 ) -> Departure:
     return Departure(
         stop_code=stop_code,
@@ -238,6 +243,7 @@ def _departure(
         delay_seconds=delay_of(event.punctuality) if event else None,
         event=event.event if event else None,
         cancelled=cancelled,
+        arrival_delay_seconds=delay_of(arrival.punctuality) if arrival else None,
     )
 
 

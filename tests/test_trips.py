@@ -170,6 +170,18 @@ def test_arrival_and_onstop_do_not_stand_in_for_a_departure() -> None:
     assert all(d.delay_seconds is None for d in trip.departures)
 
 
+def test_every_stop_records_its_arrival_delay() -> None:
+    seen = observed(
+        event("B", "ARRIVAL", 2, 10),
+        event("B", "ARRIVAL", 2.2, 99),
+        event("B", "DEPARTURE", 2.5, 30),
+        event("C", "ARRIVAL", 4, -86465),
+    )
+    trip = only(build({key(): seen}))
+    assert [d.arrival_delay_seconds for d in trip.departures] == [None, 10, -86465]
+    assert trip.departures[-1].delay_seconds == -86465
+
+
 def test_clamped_punctuality_is_no_delay() -> None:
     trip = only(build({key(): observed(event("A", "DEPARTURE", 60, 3600))}))
     assert (trip.departures[0].actual, trip.departures[0].delay_seconds) == (at(60), None)
