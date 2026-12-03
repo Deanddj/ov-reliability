@@ -124,6 +124,11 @@ Hypothesis, checked with Ruff and mypy `--strict` on every pull request.
 The API listens on `127.0.0.1:8470` (`API_PORT` in `.env` changes it). Lines, operators and
 thresholds are set in `config.toml`.
 
+The `monitor` service checks the recorders, feeds, day results, timetables, disk and website every
+5 minutes and reports to [healthchecks.io](https://healthchecks.io), which sends an email when a
+check fails or stops reporting. It needs `HEALTHCHECKS_PING_KEY` in `.env`; the checks are listed in
+[docs/operations.md](docs/operations.md).
+
 ## Development
 
     uv sync

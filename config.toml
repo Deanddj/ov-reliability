@@ -55,6 +55,55 @@ directory = "/data/archive-siri"
 # Europe/Amsterdam, the morning after. By then the last events of a day have come in.
 compute_after = "09:00"
 
+[monitor]
+# Where check results go, followed by HEALTHCHECKS_PING_KEY and the check's name.
+ping_url = "https://hc-ping.com"
+interval_minutes = 5
+timeout_seconds = 30
+# Data older than this means that a recorder, the loader or the database stopped.
+data_minutes = 10
+# Europe/Amsterdam. The quietest feed, the sneltram, pauses up to 25 minutes.
+feed_hours = ["07:30", "23:30"]
+feed_minutes = 30
+# The last `days_back` finished days must be computed by this time the morning after.
+days_due = "12:00"
+days_back = 7
+timetables_hours = 6
+min_free_gb = 20
+website = ["https://ov.deanj.dev/", "https://ov.deanj.dev/v1/busiest"]
+
+[[monitor.data]]
+recorder = "collector"
+
+[[monitor.data]]
+recorder = "collector-siri"
+# SIRI is silent at night for up to two and a half hours.
+service_hours = ["07:30", "00:30"]
+
+[[monitor.feeds]]
+name = "htm"
+lines = ["htm/*/*"]
+
+[[monitor.feeds]]
+name = "ret"
+lines = ["ret/*/*"]
+
+[[monitor.feeds]]
+name = "gvb"
+lines = ["gvb/tram/*", "gvb/bus/*"]
+
+[[monitor.feeds]]
+name = "gvb-metro"
+lines = ["gvb/metro/*"]
+
+[[monitor.feeds]]
+name = "uov-bus"
+lines = ["uov/bus/*"]
+
+[[monitor.feeds]]
+name = "uov-tram"
+lines = ["uov/tram/*"]
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
