@@ -70,7 +70,8 @@ none. A departure is `cancelled` when its stop was skipped or its whole trip was
 
 Two recorders store every real-time message (KV6, KV17, SIRI) in hourly files, an archiver keeps
 every published NeTEx timetable, a loader puts stop events and cancellations into PostgreSQL, and
-the API joins them with the timetable on each request. The raw data is kept, so a better parser
+the API joins them with the timetable on each request. A further service computes every finished
+day once and stores its trips in compact form. The raw data is kept, so a better parser
 can always be run over the past. More in [docs/operations.md](docs/operations.md).
 
 Python 3.13, FastAPI, PostgreSQL and Docker Compose on a single VPS. Tested with pytest and

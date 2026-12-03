@@ -115,6 +115,30 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  days:
+    build: .
+    command: ["/app/.venv/bin/python", "-m", "ov_reliability.days"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # This work can wait, so it gives way when the server is busy.
+    cpu_shares: 128
+    environment:
+      OV_CONFIG: /app/config.toml
+      OV_DATABASE_URL: postgresql://ov:${POSTGRES_PASSWORD}@postgres/ov
+    volumes:
+      - timetables:/data/timetables:ro
+      - ./config.toml:/app/config.toml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      loader:
+        condition: service_started
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   archive:
   archive-siri:

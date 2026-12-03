@@ -138,11 +138,30 @@ Every hour the loader logs one line per archive:
 
 When the parser changes, the database is rebuilt from the raw archive:
 
-    docker compose stop loader
+    docker compose stop loader days
     docker compose run --rm loader /app/.venv/bin/python -m ov_reliability.loader replay
     docker compose start loader
 
 Replay empties the days from the day after the oldest archive file on, and the loader then
 reads every file again. Older days stay as they are, because their raw files are gone. With two
 archives the later of their oldest files counts; the SIRI archive keeps 30 days, so a replay
-rebuilds the last 30 days.
+rebuilds the last 30 days. Start `days` again once the loader has caught up, so it doesn't compute
+a day that is half loaded, and then compute the replayed days again (see below).
+
+## Day results
+
+The `days` service computes every finished operating day once, with the rules of `/trips`, and
+stores one row per planned trip in `day_trips`. A day is finished at `compute_after` the next
+morning, once the loader is past that moment. Results leave with the loader's window.
+
+    docker compose logs --since 24h days
+
+    2026-12-03 09:03:12,114 INFO ov_reliability.days htm 2026-12-02: 33 lines, 4211 trips in 41 s
+
+An ERROR `<operator> <day> could not be computed` means that the day is absent from the results;
+it is tried again every hour.
+
+A stored day stays as it was computed. After a rule fix or a replay, compute it again. Days that
+can't be computed yet are named as an ERROR:
+
+    docker compose run --rm days /app/.venv/bin/python -m ov_reliability.days recompute 2026-11-01 2026-11-30
