@@ -55,7 +55,7 @@ The full schema is at [/docs](https://ov.deanj.dev/docs).
 
 | Status | Meaning |
 |---|---|
-| `ran` | The tram reported at a stop |
+| `ran` | The tram reported at a stop; an arrival at the last stop alone doesn't count, because GVB closes forgotten trips that way |
 | `cancelled` | The operator cancelled it and it never showed up |
 | `missing` | It should have started 15 minutes ago and nothing was heard |
 | `unknown` | As missing, but the recording had a gap, the feed showed no trips at all, or the line has no real-time data (`meta.line.realtime`), so it can't be told |
