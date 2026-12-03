@@ -150,6 +150,74 @@
         "title": "BlockOut",
         "type": "object"
       },
+      "BusiestLineOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "departures": {
+            "$ref": "#/components/schemas/BlockOut"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          },
+          "trips": {
+            "title": "Trips",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operator",
+          "mode",
+          "code",
+          "trips",
+          "departures"
+        ],
+        "title": "BusiestLineOut",
+        "type": "object"
+      },
+      "BusiestResponse": {
+        "properties": {
+          "from_day": {
+            "format": "date",
+            "title": "From Day",
+            "type": "string"
+          },
+          "limits": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BusiestLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "to_day": {
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_day",
+          "to_day",
+          "limits",
+          "lines"
+        ],
+        "title": "BusiestResponse",
+        "type": "object"
+      },
       "DepartureCountsOut": {
         "properties": {
           "cancelled": {
@@ -1057,6 +1125,54 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/busiest": {
+      "get": {
+        "operationId": "busiest_v1_busiest_get",
+        "parameters": [
+          {
+            "description": "seconds, like -60,60,180",
+            "in": "query",
+            "name": "limits",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "seconds, like -60,60,180",
+              "title": "Limits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusiestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Busiest"
+      }
+    },
     "/v1/lines": {
       "get": {
         "operationId": "lines_v1_lines_get",

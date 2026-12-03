@@ -47,6 +47,7 @@ departures left more than 74 minutes late.
 | `GET /v1/lines/{operator}/{mode}/{code}/summary` | Counts and delay percentiles per direction |
 | `GET /v1/lines/{operator}/{mode}/{code}/history` | Counts and delays over weeks of finished days, also from one stop to another |
 | `GET /v1/stops` | Every stop with the lines that call there |
+| `GET /v1/busiest` | Per operator the two lines with the most trips in the last 28 finished days, with their delays |
 
 `from` and `to` take ISO 8601 times with an offset (`Z`, or `+02:00` sent as `%2B02:00`); the
 default is the last two hours, the maximum seven days. `direction` is `inbound` or `outbound`.

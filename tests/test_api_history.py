@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -257,3 +258,89 @@ def test_departures_name_their_stop(api: TestClient, tmp_path: Path) -> None:
     params = {"from": "2026-10-07T05:00:00+02:00", "to": "2026-10-07T06:00:00+02:00"}
     departure = get(api, "/v1/lines/htm/tram/3/trips", **params)["trips"][0]["departures"][0]
     assert (departure["stop_name"], departure["stop"]) == ("Alpha spoor 1", "Alpha")
+
+
+def client_for(database: psycopg.Connection, timetables: Path, **changes: Any) -> TestClient:
+    @contextmanager
+    def connect() -> Iterator[Reader]:
+        yield Reader(database)
+
+    app = create_app(
+        api_settings(**changes), connect, PlanCache(timetables), lambda: NOW, time(9), 90
+    )
+    return TestClient(app)
+
+
+def write_lines(conn: psycopg.Connection, day: date = DAY, **lines: tuple[DayTrip, ...]) -> None:
+    """One operator-day, with lines named like tram_3."""
+    stored_lines = []
+    for name, trips in lines.items():
+        mode, code = name.split("_")
+        stored_lines.append(LineDay(mode, code, True, 0, (), (), trips))
+    write_day(conn, "htm", day, stored_lines, NOW)
+
+
+def test_busiest_ranks_the_served_lines_by_trips_that_ran(
+    database: psycopg.Connection, tmp_path: Path
+) -> None:
+    cancelled = replace(stored(9), status="cancelled", departure_delays=None)
+    back = stored(2, names=("B", "A"), direction="inbound")
+    write_lines(
+        database,
+        tram_3=(stored(1), replace(back, departure_delays=(90, None))),
+        tram_4=(stored(3), cancelled, replace(cancelled, journey_number=10)),
+        bus_9=(stored(4), stored(5), stored(6)),
+    )
+    body = get(client_for(database, tmp_path), "/v1/busiest", limits="60")
+    assert (body["from_day"], body["to_day"]) == ("2026-09-10", "2026-10-07")
+    assert body["limits"] == [60]
+    assert [(line["code"], line["trips"]) for line in body["lines"]] == [("3", 2), ("4", 1)]
+    # Both directions together.
+    departures = body["lines"][0]["departures"]
+    assert departures["counts"] == [2, 1]
+    assert (departures["total"], departures["known"], departures["unknown"]) == (4, 3, 1)
+
+
+@pytest.mark.parametrize(
+    ("changes", "codes"),
+    [
+        ({"busiest_per_operator": 1}, ["3"]),
+        (
+            {
+                "no_realtime": ["htm/tram/3"],
+                "realtime": [{"lines": ["htm/tram/4"], "recorder": "collector", "topics": ["/R"]}],
+            },
+            ["4"],
+        ),
+    ],
+)
+def test_busiest_follows_the_settings(
+    database: psycopg.Connection, tmp_path: Path, changes: dict[str, Any], codes: list[str]
+) -> None:
+    write_lines(database, tram_3=(stored(1), stored(2)), tram_4=(stored(3),))
+    body = get(client_for(database, tmp_path, **changes), "/v1/busiest")
+    assert [line["code"] for line in body["lines"]] == codes
+
+
+def test_busiest_is_kept_until_the_stored_days_change(
+    database: psycopg.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[str] = []
+    read = Reader.day_trips
+
+    def counting(self: Reader, *args: Any) -> list[DayTrip]:
+        reads.append(args[2])
+        return read(self, *args)
+
+    monkeypatch.setattr(Reader, "day_trips", counting)
+    api = client_for(database, tmp_path)
+    write_lines(database, tram_3=(stored(1),))
+    assert get(api, "/v1/busiest") == get(api, "/v1/busiest")
+    assert reads == ["3"]
+    write_lines(database, day=DAY - timedelta(days=1), tram_3=(stored(2),))
+    assert get(api, "/v1/busiest")["lines"][0]["trips"] == 2
+    assert reads == ["3", "3"]
+
+
+def test_busiest_without_stored_days_is_empty(database: psycopg.Connection, tmp_path: Path) -> None:
+    assert get(client_for(database, tmp_path), "/v1/busiest")["lines"] == []
