@@ -51,6 +51,10 @@ directory = "/data/archive"
 recorder = "collector-siri"
 directory = "/data/archive-siri"
 
+[days]
+# Europe/Amsterdam, the morning after. By then the last events of a day have come in.
+compute_after = "09:00"
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
