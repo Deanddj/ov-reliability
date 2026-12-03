@@ -407,12 +407,15 @@ def test_a_line_the_range_lacks_but_today_has_is_empty(timetables: Path) -> None
     write_netex(timetables, text, older)
     with (timetables / "index.jsonl").open("a") as index:
         index.write(index_line(f"htm/{older}"))
-    test_client = client(timetables, lines=["htm/tram/*"])
+    store = FakeStore()
+    test_client = client(timetables, store, lines=["htm/tram/*"])
     params = {"from": "2026-10-02T10:00:00+02:00", "to": "2026-10-02T12:00:00+02:00"}
     body = get(test_client, "/v1/lines/htm/tram/4/trips", **params)
     assert body["trips"] == []
     assert body["meta"]["line"]["planning_numbers"] == ["4"]
     assert set(map(tuple, body["meta"]["timetable_files"].values())) == {()}
+    # It can still have run: today's planning numbers are looked for in those days.
+    assert any(call.startswith("observations HTM ['4']") for call in store.calls)
     assert get(test_client, "/v1/lines/htm/tram/40/trips", **params)["trips"] == []
     response = test_client.get("/v1/lines/htm/tram/99/trips", params=params)
     assert response.status_code == 404
