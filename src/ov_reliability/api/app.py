@@ -1,15 +1,18 @@
 """The HTTP endpoints: served lines, and per line its trips and their summary."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from datetime import date, datetime, time, timedelta
+from typing import Annotated, Literal, Protocol
 
 from fastapi import FastAPI, HTTPException, Query
 
 from ov_reliability.api import render
+from ov_reliability.api.queries import StoredLineDay
 from ov_reliability.api.render import (
+    HistoryMeta,
+    HistoryResponse,
     LineOut,
     LinesResponse,
     Meta,
@@ -20,8 +23,12 @@ from ov_reliability.api.render import (
 )
 from ov_reliability.api.timetables import PlanCache
 from ov_reliability.config import ApiConfig
+from ov_reliability.days.finished import latest_finished
+from ov_reliability.stats.day import DayTrip
 from ov_reliability.stats.gaps import Gap
+from ov_reliability.stats.history import Filters, history
 from ov_reliability.stats.line import Store, line_trips, plan_line, served_lines
+from ov_reliability.stats.stops import stop_name
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Trip
 from ov_reliability.timetables.netex import LOCAL, TimetableFile
@@ -30,6 +37,23 @@ from ov_reliability.timetables.plan import (
     NoTimetableError,
     line_numbers,
 )
+
+
+class ApiStore(Store, Protocol):
+    """`queries.Reader` in production."""
+
+    def computed_days(self, operator: str, first: date, last: date) -> set[date]: ...
+
+    def has_line(self, operator: str, mode: str, code: str) -> bool: ...
+
+    def line_days(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[StoredLineDay]: ...
+
+    def day_trips(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[DayTrip]: ...
+
 
 type Direction = Literal["inbound", "outbound"]
 
@@ -44,9 +68,11 @@ class _Result:
 
 def create_app(
     settings: ApiConfig,
-    connect: Callable[[], AbstractContextManager[Store]],
+    connect: Callable[[], AbstractContextManager[ApiStore]],
     plans: PlanCache,
     clock: Callable[[], datetime],
+    compute_after: time,
+    window_days: int,
 ) -> FastAPI:
     app = FastAPI(
         title="ov-reliability",
@@ -100,6 +126,78 @@ def create_app(
         result = _request(operator, mode, code, start, end, direction)
         directions = [render.direction_out(block) for block in summarise(result.trips)]
         return SummaryResponse(meta=result.meta, directions=directions)
+
+    @app.get("/v1/lines/{operator}/{mode}/{code}/history")
+    def line_history(
+        operator: str,
+        mode: str,
+        code: str,
+        from_day: date | None = None,
+        to_day: date | None = None,
+        direction: Direction | None = None,
+        weekdays: Annotated[str | None, Query(description="like mon,tue")] = None,
+        between: Annotated[str | None, Query(description="local time, like 07:00-09:30")] = None,
+        from_stop: str | None = None,
+        to_stop: str | None = None,
+        limits: Annotated[str | None, Query(description="seconds, like -60,60,180")] = None,
+    ) -> HistoryResponse:
+        # Postgres has no text with a NUL, and "*" in the settings matches any code.
+        if not settings.serves(operator, mode, code) or "\0" in mode + code:
+            raise HTTPException(404, f"line {operator}/{mode}/{code} is not served")
+        now = clock()
+        try:
+            first, last = render.parse_days(
+                from_day, to_day, latest_finished(now, compute_after), window_days
+            )
+            if to_stop is not None and from_stop is None:
+                raise RangeError("to_stop needs from_stop")
+            filters = Filters(
+                render.parse_weekdays(weekdays),
+                render.parse_between(between),
+                direction,
+                from_stop,
+                to_stop,
+                render.parse_limits(limits),
+            )
+        except RangeError as exc:
+            raise HTTPException(422, str(exc)) from None
+        with connect() as store:
+            if not store.has_line(operator, mode, code):
+                raise HTTPException(404, f"line {operator}/{mode}/{code} has no stored days")
+            computed = store.computed_days(operator, first, last)
+            line_days = store.line_days(operator, mode, code, first, last)
+            trips = store.day_trips(operator, mode, code, first, last)
+        _check_stops(trips, from_stop, to_stop)
+        every = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+        wanted = [
+            day for day in every if filters.weekdays is None or day.weekday() in filters.weekdays
+        ]
+        counted = [day for day in line_days if day.operating_day in wanted]
+        whole = direction is None and filters.between is None and from_stop is None
+        return HistoryResponse(
+            meta=HistoryMeta(
+                line=MetaLine(
+                    operator=operator,
+                    mode=mode,
+                    code=code,
+                    planning_numbers=sorted({trip.planning_number for trip in trips}),
+                    realtime=settings.realtime_for(operator, mode, code) is not None,
+                ),
+                from_day=first,
+                to_day=last,
+                days=[day for day in wanted if day in computed],
+                days_not_computed=[day for day in wanted if day not in computed],
+                gaps={
+                    day.operating_day: [render.gap_out(gap) for gap in day.gaps]
+                    for day in counted
+                    if day.gaps
+                },
+                limits=list(filters.limits),
+                generated_at=render.local(now),
+            ),
+            unplanned=sum(day.unplanned for day in counted) if whole else None,
+            directions=[render.history_out(found) for found in history(trips, filters)],
+        )
 
     def _request(
         operator: str,
@@ -169,6 +267,16 @@ def create_app(
         return _Result(meta, found)
 
     return app
+
+
+def _check_stops(trips: Iterable[DayTrip], *wanted: str | None) -> None:
+    patterns = {id(trip.pattern): trip.pattern for trip in trips}
+    if not patterns:
+        return
+    names = {stop_name(s.stop_name) for pattern in patterns.values() for s in pattern.stops}
+    for stop in wanted:
+        if stop is not None and stop not in names:
+            raise HTTPException(404, f"the line has no stop {stop!r} in these days")
 
 
 def _timetables(

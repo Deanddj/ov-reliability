@@ -1,6 +1,155 @@
 {
   "components": {
     "schemas": {
+      "ArrivalBlockOut": {
+        "properties": {
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "from_departure": {
+            "title": "From Departure",
+            "type": "integer"
+          },
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "known",
+          "unknown",
+          "skipped",
+          "p10",
+          "p50",
+          "p90",
+          "counts",
+          "from_departure"
+        ],
+        "title": "ArrivalBlockOut",
+        "type": "object"
+      },
+      "BlockOut": {
+        "properties": {
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "known",
+          "unknown",
+          "skipped",
+          "p10",
+          "p50",
+          "p90",
+          "counts"
+        ],
+        "title": "BlockOut",
+        "type": "object"
+      },
       "DepartureCountsOut": {
         "properties": {
           "cancelled": {
@@ -130,6 +279,53 @@
         ],
         "type": "string"
       },
+      "DirectionHistoryOut": {
+        "properties": {
+          "arrivals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrivalBlockOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departures": {
+            "$ref": "#/components/schemas/BlockOut"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopBlockOut"
+            },
+            "title": "Stops",
+            "type": "array"
+          },
+          "trips": {
+            "$ref": "#/components/schemas/StatusCountsOut"
+          }
+        },
+        "required": [
+          "direction",
+          "trips",
+          "departures",
+          "arrivals",
+          "stops"
+        ],
+        "title": "DirectionHistoryOut",
+        "type": "object"
+      },
       "DirectionOut": {
         "properties": {
           "delay_seconds": {
@@ -213,6 +409,107 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HistoryMeta": {
+        "properties": {
+          "days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "days_not_computed": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days Not Computed",
+            "type": "array"
+          },
+          "from_day": {
+            "format": "date",
+            "title": "From Day",
+            "type": "string"
+          },
+          "gaps": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/GapOut"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "format": "date"
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "limits": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "line": {
+            "$ref": "#/components/schemas/MetaLine"
+          },
+          "to_day": {
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "from_day",
+          "to_day",
+          "days",
+          "days_not_computed",
+          "gaps",
+          "limits",
+          "generated_at"
+        ],
+        "title": "HistoryMeta",
+        "type": "object"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "directions": {
+            "items": {
+              "$ref": "#/components/schemas/DirectionHistoryOut"
+            },
+            "title": "Directions",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/HistoryMeta"
+          },
+          "unplanned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unplanned"
+          }
+        },
+        "required": [
+          "meta",
+          "unplanned",
+          "directions"
+        ],
+        "title": "HistoryResponse",
         "type": "object"
       },
       "LineOut": {
@@ -415,6 +712,56 @@
           "not_yet_due"
         ],
         "type": "string"
+      },
+      "StatusCountsOut": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "ran",
+          "cancelled",
+          "missing",
+          "unknown"
+        ],
+        "title": "StatusCountsOut",
+        "type": "object"
+      },
+      "StopBlockOut": {
+        "properties": {
+          "departures": {
+            "$ref": "#/components/schemas/BlockOut"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "departures"
+        ],
+        "title": "StopBlockOut",
+        "type": "object"
       },
       "SummaryResponse": {
         "properties": {
@@ -641,6 +988,199 @@
           }
         },
         "summary": "Lines"
+      }
+    },
+    "/v1/lines/{operator}/{mode}/{code}/history": {
+      "get": {
+        "operationId": "line_history_v1_lines__operator___mode___code__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operator",
+            "required": true,
+            "schema": {
+              "title": "Operator",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Direction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "description": "like mon,tue",
+            "in": "query",
+            "name": "weekdays",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "like mon,tue",
+              "title": "Weekdays"
+            }
+          },
+          {
+            "description": "local time, like 07:00-09:30",
+            "in": "query",
+            "name": "between",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "local time, like 07:00-09:30",
+              "title": "Between"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_stop",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Stop"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_stop",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Stop"
+            }
+          },
+          {
+            "description": "seconds, like -60,60,180",
+            "in": "query",
+            "name": "limits",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "seconds, like -60,60,180",
+              "title": "Limits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Line History"
       }
     },
     "/v1/lines/{operator}/{mode}/{code}/summary": {

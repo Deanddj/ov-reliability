@@ -1,12 +1,16 @@
 """Reading what the loader stored: observations, recorder markers and how far loading got."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 import psycopg
 
 from ov_reliability.collector.records import Marker
 from ov_reliability.kv6.parse import Mutation, StopEvent, TripKey
+from ov_reliability.stats.day import DayTrip, Pattern, PatternStop
+from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.trips import Observations
 
 _TRIP = "operating_day, data_owner, planning_number, journey_number, reinforcement"
@@ -16,6 +20,25 @@ EVENTS_QUERY = (
     f"SELECT {_TRIP}, stop_code, passage, event, event_at, punctuality, received_at"
     f" FROM stop_events WHERE {_WHERE}"
 )
+
+
+_LINE_DAYS = "operator = %s AND mode = %s AND code = %s AND operating_day BETWEEN %s AND %s"
+
+
+@dataclass(frozen=True)
+class StoredLineDay:
+    operating_day: date
+    unplanned: int
+    gaps: tuple[Gap, ...]
+
+
+@contextmanager
+def open_reader(url: str) -> Iterator["Reader"]:
+    """A connection of its own (decision 080), reading one snapshot of the database."""
+    with psycopg.connect(url) as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        conn.read_only = True
+        yield Reader(conn)
 
 
 class Reader:
@@ -106,3 +129,86 @@ class Reader:
             "SELECT recorder, data_until FROM load_progress WHERE data_until IS NOT NULL"
         )
         return {recorder: until for recorder, until in rows}
+
+    def computed_days(self, operator: str, first: date, last: date) -> set[date]:
+        rows = self._conn.execute(
+            "SELECT DISTINCT operating_day FROM day_lines"
+            " WHERE operator = %s AND operating_day BETWEEN %s AND %s",
+            (operator, first, last),
+        )
+        return {day for (day,) in rows}
+
+    def has_line(self, operator: str, mode: str, code: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM day_lines WHERE operator = %s AND mode = %s AND code = %s LIMIT 1",
+            (operator, mode, code),
+        ).fetchone()
+        return row is not None
+
+    def line_days(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[StoredLineDay]:
+        rows = self._conn.execute(
+            f"SELECT operating_day, unplanned, gaps FROM day_lines WHERE {_LINE_DAYS}"
+            " ORDER BY operating_day",
+            (operator, mode, code, first, last),
+        )
+        return [StoredLineDay(day, unplanned, tuple(map(_gap, g))) for day, unplanned, g in rows]
+
+    def day_trips(
+        self, operator: str, mode: str, code: str, first: date, last: date
+    ) -> list[DayTrip]:
+        rows = self._conn.execute(
+            "SELECT operating_day, planning_number, journey_number, pattern, start, status,"
+            f" departure_delays, arrival_delays, skipped FROM day_trips WHERE {_LINE_DAYS}",
+            (operator, mode, code, first, last),
+        ).fetchall()
+        patterns = self._patterns({row[3] for row in rows})
+        return [
+            DayTrip(
+                day,
+                planning_number,
+                journey_number,
+                patterns[pattern],
+                start,
+                status,
+                _tuple(departures),
+                _tuple(arrivals),
+                _tuple(skipped),
+            )
+            for (
+                day,
+                planning_number,
+                journey_number,
+                pattern,
+                start,
+                status,
+                departures,
+                arrivals,
+                skipped,
+            ) in rows
+        ]
+
+    def _patterns(self, ids: Collection[int]) -> dict[int, Pattern]:
+        rows = self._conn.execute(
+            "SELECT id, direction, destination, stops FROM day_patterns WHERE id = ANY(%s)",
+            (list(ids),),
+        )
+        return {
+            found: Pattern(direction, destination, tuple(PatternStop(*stop) for stop in stops))
+            for found, direction, destination, stops in rows
+        }
+
+
+def _gap(stored: dict[str, str]) -> Gap:
+    return Gap(
+        stored["recorder"],
+        stored["topic"],
+        datetime.fromisoformat(stored["start"]),
+        datetime.fromisoformat(stored["end"]),
+        stored["reason"],
+    )
+
+
+def _tuple[T](values: list[T] | None) -> tuple[T, ...] | None:
+    return None if values is None else tuple(values)
