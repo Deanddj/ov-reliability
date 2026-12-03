@@ -92,7 +92,7 @@ were within a minute of the plan and 2 more than five minutes late.
 | `direction` | `inbound` or `outbound` |
 | `weekdays` | Like `mon,tue`; the 00:30 tram on Saturday morning is Friday's |
 | `between` | Local time of the planned departure at `from_stop`, else of the trip's start; the end is not included; may run past midnight |
-| `from_stop`, `to_stop` | Names as in `/v1/stops`; only trips that call at both, in that order |
+| `from_stop`, `to_stop` | Names as in `/v1/stops`, whatever their case and punctuation; only trips that call at both, in that order |
 | `limits` | Ascending delays in seconds, at most 10; `counts` holds one number per band between them |
 
 A value equal to a limit belongs to the band nearer to zero. A day without stored results (it
@@ -101,7 +101,9 @@ none of the counts. `unplanned` is `null` with a direction, time or stop filter,
 trips have none of these. `arrivals` counts the arrival at
 `to_stop`; where none was reported the departure there stands in (`from_departure` says how often),
 because a vehicle that drives past a stop reports no arrival. The last stop has no departure, so it
-stays unknown.
+stays unknown. Platforms of one stop in a row are one stop: arrivals are at the first, departures
+from the last. A stop the vehicle comes back to is listed again, and a trip to `to_stop` boards at
+the last visit before it.
 
 ## How it works
 

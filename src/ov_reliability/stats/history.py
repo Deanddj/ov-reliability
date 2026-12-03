@@ -2,12 +2,12 @@
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from itertools import pairwise
 
 from ov_reliability.stats.day import DayTrip, Pattern
-from ov_reliability.stats.stops import merge_order, stop_name
+from ov_reliability.stats.stops import Visit, merge_order, number_visits, stop_key, stop_name
 from ov_reliability.stats.summary import nearest_rank
 from ov_reliability.timetables.netex import LOCAL
 
@@ -66,15 +66,22 @@ class DirectionHistory:
 def history(trips: Sequence[DayTrip], filters: Filters) -> list[DirectionHistory]:
     """One block per direction that has a counted trip."""
     # Trips share their pattern objects, and hashing a whole pattern per trip is slow.
-    routes: dict[int, _Route | None] = {}
+    patterns = {id(trip.pattern): trip.pattern for trip in trips}
+    calls = {key: _calls(pattern) for key, pattern in patterns.items()}
+    longest: dict[str | None, tuple[str, ...]] = {}
+    for key, pattern in patterns.items():
+        run = tuple(call.key for call in calls[key])
+        best = longest.get(pattern.direction, ())
+        longest[pattern.direction] = min(best, run, key=lambda each: (-len(each), each))
+    routes = {
+        key: _route(pattern, calls[key], longest[pattern.direction], filters)
+        for key, pattern in patterns.items()
+    }
     counted: dict[str | None, list[tuple[DayTrip, _Route]]] = {}
     for trip in trips:
-        pattern = trip.pattern
-        if id(pattern) not in routes:
-            routes[id(pattern)] = _route(pattern, filters)
-        route = routes[id(pattern)]
+        route = routes[id(trip.pattern)]
         if route is not None and _is_counted(trip, route, filters):
-            counted.setdefault(pattern.direction, []).append((trip, route))
+            counted.setdefault(trip.pattern.direction, []).append((trip, route))
     order = sorted(counted, key=lambda direction: (direction is None, direction or ""))
     return [_direction(direction, counted[direction], filters) for direction in order]
 
@@ -88,33 +95,60 @@ def departures_block(trips: Sequence[DayTrip], limits: Sequence[int]) -> Block:
 
 
 @dataclass(frozen=True)
+class _Call:
+    """A stop of a pattern. Platforms of one stop in a row are one call."""
+
+    key: str
+    name: str
+    arrival: int  # position of its first platform
+    departure: int  # position of its last platform
+
+
+@dataclass(frozen=True)
 class _Route:
     """Where a pattern's stops are."""
 
-    visits: dict[str, int]  # a stop's first position
+    visits: dict[Visit, _Call]
     board: int | None
     alight: int | None
 
 
-def _route(pattern: Pattern, filters: Filters) -> _Route | None:
+def _calls(pattern: Pattern) -> list[_Call]:
+    calls: list[_Call] = []
+    for i, stop in enumerate(pattern.stops):
+        key = stop_key(stop.stop_name)
+        if calls and calls[-1].key == key:
+            calls[-1] = replace(calls[-1], departure=i)
+        else:
+            calls.append(_Call(key, stop_name(stop.stop_name), i, i))
+    return calls
+
+
+def _route(
+    pattern: Pattern, calls: Sequence[_Call], longest: Sequence[str], filters: Filters
+) -> _Route | None:
     """None when the pattern doesn't pass the wanted stops in order."""
     if filters.direction is not None and pattern.direction != filters.direction:
         return None
-    names = [stop_name(stop.stop_name) for stop in pattern.stops]
-    visits: dict[str, int] = {}
-    for i, name in enumerate(names):
-        visits.setdefault(name, i)
+    keys = [call.key for call in calls]
     board = alight = None
     if filters.from_stop is not None:
+        wanted = stop_key(filters.from_stop)
         # Nobody boards at the end.
-        board = visits.get(filters.from_stop)
-        if board is None or board == len(names) - 1:
+        first = next((i for i, key in enumerate(keys[:-1]) if key == wanted), None)
+        if first is None:
             return None
+        last = first
         if filters.to_stop is not None:
-            later = (i for i in range(board + 1, len(names)) if names[i] == filters.to_stop)
-            alight = next(later, None)
-            if alight is None:
+            target = stop_key(filters.to_stop)
+            end = next((i for i in range(first + 1, len(keys)) if keys[i] == target), None)
+            if end is None:
                 return None
+            # A vehicle that comes back to the stop is boarded there the last time.
+            last = max(i for i in range(end) if keys[i] == wanted)
+            alight = calls[end].arrival
+        board = calls[last].departure
+    visits = dict(zip(number_visits(keys, longest), calls, strict=True))
     return _Route(visits, board, alight)
 
 
@@ -177,7 +211,8 @@ def _direction(
     departures = _Tally()
     arrivals = _Tally()
     from_departure = 0
-    stops: dict[str, _Tally] = {}
+    stops: dict[Visit, _Tally] = {}
+    names: dict[str, str] = {}
     for trip, route in counted:
         count = len(trip.pattern.stops)
         delays = trip.departure_delays or (None,) * count
@@ -186,10 +221,9 @@ def _direction(
             departures.add_departures(trip)
         else:
             departures.add(delays[route.board], route.board in skipped)
-        for name, i in route.visits.items():
-            if name not in stops:
-                stops[name] = _Tally()
-            stops[name].add(delays[i], i in skipped)
+        for visit, call in route.visits.items():
+            stops.setdefault(visit, _Tally()).add(delays[call.departure], call.departure in skipped)
+            names[call.key] = min(names.get(call.key, call.name), call.name)
         if route.alight is not None:
             i = route.alight
             arrival = trip.arrival_delays[i] if trip.arrival_delays else None
@@ -214,7 +248,7 @@ def _direction(
         if filters.to_stop is not None
         else None,
         stops=tuple(
-            StopBlock(name, stops[name].block(filters.limits))
-            for name in merge_order({tuple(route.visits) for _, route in counted})
+            StopBlock(names[visit[0]], stops[visit].block(filters.limits))
+            for visit in merge_order({tuple(route.visits) for _, route in counted})
         ),
     )

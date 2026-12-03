@@ -124,7 +124,59 @@ def test_a_loop_is_ridden_from_the_first_visit_to_the_next() -> None:
     found = only([loop], from_stop="A", to_stop="A")
     assert found.departures.p50 == 1
     assert found.arrivals is not None and found.arrivals.p50 == 4
-    assert [(s.name, s.departures.p50) for s in found.stops] == [("A", 1), ("B", 2), ("C", 3)]
+    assert [(s.name, s.departures.p50) for s in found.stops] == [
+        ("A", 1),
+        ("B", 2),
+        ("C", 3),
+        ("A", 4),
+    ]
+
+
+def test_a_stop_passed_twice_is_boarded_the_last_time_before_the_destination() -> None:
+    twice = trip((1, 2, 3, 4, 5), "ABACD", arrival_delays=(1, 2, 3, 4, 5))
+    short = trip((7, 8, 9), "ACD", arrival_delays=(7, 8, 9))
+    found = only([twice], from_stop="A", to_stop="D")
+    assert (found.departures.p50, found.departures.total) == (3, 1)
+    assert only([twice], from_stop="A").departures.p50 == 1
+    # A shorter trip counts at the visit its own route matches.
+    both = only([twice, short])
+    assert [(s.name, s.departures.total) for s in both.stops] == [
+        ("A", 1),
+        ("B", 1),
+        ("A", 2),
+        ("C", 2),
+        ("D", 2),
+    ]
+
+
+def test_platforms_in_a_row_are_one_stop() -> None:
+    shape = pattern("ABCD")
+    named = replace(
+        shape,
+        stops=(
+            shape.stops[0],
+            replace(shape.stops[1], stop_name="CS (C1)"),
+            replace(shape.stops[2], stop_name="CS (C4)"),
+            shape.stops[3],
+        ),
+    )
+    ridden = trip((1, 20, 30, 4), pattern=named, arrival_delays=(1, 21, 31, 5))
+    found = only([ridden])
+    assert [(s.name, s.departures.p50) for s in found.stops] == [("A", 1), ("CS", 30), ("D", 4)]
+    assert found.departures.total == 4
+    assert only([ridden], from_stop="CS").departures.p50 == 30
+    arrived = only([ridden], from_stop="A", to_stop="CS")
+    assert arrived.arrivals is not None and arrived.arrivals.p50 == 21
+
+
+def test_spellings_of_a_stop_are_one_stop() -> None:
+    one, two = pattern("ABC"), pattern("ABC")
+    named = [
+        replace(p, stops=(replace(p.stops[0], stop_name=name), *p.stops[1:]))
+        for p, name in ((one, "Lansingh Zuid"), (two, "Lansingh-Zuid"))
+    ]
+    found = only([trip(pattern=p) for p in named], from_stop="lansingh zuid")
+    assert (found.stops[0].name, found.stops[0].departures.total) == ("Lansingh Zuid", 2)
 
 
 def test_directions_are_apart_and_platforms_together() -> None:

@@ -35,7 +35,7 @@ from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import Filters, departures_block, history
 from ov_reliability.stats.line import Store, line_trips, plan_line, served_lines
-from ov_reliability.stats.stops import stop_name
+from ov_reliability.stats.stops import stop_key, stop_name
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Trip
 from ov_reliability.timetables.netex import LOCAL, TimetableFile
@@ -262,17 +262,20 @@ def create_app(
         with connect() as store:
             patterns = store.stop_patterns()
         found: dict[tuple[str, str], set[tuple[str, str, str | None]]] = {}
+        names: dict[tuple[str, str], str] = {}
         for operator, mode, code, pattern in patterns:
             if not settings.serves(operator, mode, code):
                 continue
             for stop in pattern.stops:
-                key = (operator, stop_name(stop.stop_name))
+                key = (operator, stop_key(stop.stop_name))
+                name = stop_name(stop.stop_name)
+                names[key] = min(names.get(key, name), name)
                 found.setdefault(key, set()).add((mode, code, pattern.direction))
         return StopsResponse(
             stops=[
                 StopOut(
                     operator=operator,
-                    name=name,
+                    name=names[operator, key],
                     lines=[
                         StopLine(mode=mode, code=code, direction=direction)
                         for mode, code, direction in sorted(
@@ -280,7 +283,9 @@ def create_app(
                         )
                     ],
                 )
-                for (operator, name), lines in sorted(found.items())
+                for (operator, key), lines in sorted(
+                    found.items(), key=lambda item: (item[0][0], names[item[0]])
+                )
             ]
         )
 
@@ -358,9 +363,9 @@ def _check_stops(trips: Iterable[DayTrip], *wanted: str | None) -> None:
     patterns = {id(trip.pattern): trip.pattern for trip in trips}
     if not patterns:
         return
-    names = {stop_name(s.stop_name) for pattern in patterns.values() for s in pattern.stops}
+    keys = {stop_key(s.stop_name) for pattern in patterns.values() for s in pattern.stops}
     for stop in wanted:
-        if stop is not None and stop not in names:
+        if stop is not None and stop_key(stop) not in keys:
             raise HTTPException(404, f"the line has no stop {stop!r} in these days")
 
 
