@@ -239,7 +239,7 @@ def test_stops(api: TestClient, database: psycopg.Connection) -> None:
     write(
         database,
         stored(1, names=("CS (perron A)", "B")),
-        stored(2, names=("B", "CS (perron B)"), direction="inbound"),
+        stored(2, names=("B", "Cs (perron B)"), direction="inbound"),
     )
     lines = [
         {"mode": "tram", "code": "3", "direction": direction}
