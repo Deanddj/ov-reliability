@@ -1147,6 +1147,10 @@
             "title": "Planning Number",
             "type": "string"
           },
+          "reinforcement": {
+            "title": "Reinforcement",
+            "type": "integer"
+          },
           "status": {
             "$ref": "#/components/schemas/Status"
           }
@@ -1156,6 +1160,7 @@
           "planning_number",
           "journey_number",
           "planned",
+          "reinforcement",
           "direction",
           "destination",
           "planned_start",

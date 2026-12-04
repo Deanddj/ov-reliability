@@ -59,6 +59,14 @@ def test_other_days_are_left_out_and_unplanned_trips_are_counted() -> None:
     assert day_trips([plan], trips, DAY + timedelta(days=1)) == ([], 0)
 
 
+def test_a_reinforcement_trip_is_counted_as_unplanned() -> None:
+    plan = planned_trip()
+    extra = observed(event("A", "DEPARTURE", 1))
+    rows, unplanned = day_trips([plan], build({key(1, reinforcement=26): extra}, [plan]), DAY)
+    assert [(row.journey_number, row.status) for row in rows] == [(1, "missing")]
+    assert unplanned == 1
+
+
 def test_equal_patterns_have_equal_content() -> None:
     (one, two, other), _ = day_trips(
         plans := [planned_trip(1), planned_trip(2, 30), planned_trip(3, 60, ("A", "C"))],

@@ -41,8 +41,8 @@ def local(day: int, hour: int, minute: int, second: int = 0) -> datetime:
     return datetime(2026, 10, day, hour, minute, second, tzinfo=LOCAL).astimezone(UTC)
 
 
-def key(journey: int, planning_number: str = "3") -> TripKey:
-    return TripKey(DAY, "HTM", planning_number, journey, 0)
+def key(journey: int, planning_number: str = "3", reinforcement: int = 0) -> TripKey:
+    return TripKey(DAY, "HTM", planning_number, journey, reinforcement)
 
 
 @dataclass
@@ -352,6 +352,7 @@ def test_trips_in_the_default_range(timetables: Path) -> None:
         "planning_number": "53",
         "journey_number": 53001,
         "planned": True,
+        "reinforcement": 0,
         "direction": "outbound",
         "destination": "Zoetermeer Centrum",
         "planned_start": "2026-10-07T07:00:00+02:00",
@@ -477,6 +478,18 @@ def test_ignored_planning_number_runs_as_unplanned(timetables: Path) -> None:
         (53001, False, "ran")
     ]
     assert "['3', '53']" in store.calls[0]
+
+
+def test_a_reinforcement_trip_is_an_unplanned_trip_with_its_number(timetables: Path) -> None:
+    store = FakeStore(
+        observed={
+            key(53001, "53", 26): Observations(seen=(local(7, 7, 0), local(7, 7, 5))),
+        }
+    )
+    body = get(client(timetables, store), "/v1/lines/htm/tram/3/trips")
+    found = [(t["journey_number"], t["planned"], t["reinforcement"]) for t in body["trips"]]
+    assert found == [(53001, True, 0), (53001, False, 26)]
+    assert all("reinforcement" in t for t in body["trips"])
 
 
 def test_a_source_that_matches_by_time_pairs_a_trip_with_another_number(timetables: Path) -> None:

@@ -370,10 +370,30 @@ def test_an_unplaced_trip_shows_as_unplanned_even_when_a_planned_trip_has_its_ke
     ]
 
 
-def test_reinforcement_trips_are_refused() -> None:
+def test_a_reinforcement_trip_shows_next_to_its_base_trip() -> None:
+    base = observed(event("A", "DEPARTURE", 0, 20))
+    extra = observed(event("A", "DEPARTURE", 1, 75))
+    trips = build({key(1): base, key(1, reinforcement=26): extra})
+    assert [(t.journey_number, t.planned, t.status, t.reinforcement) for t in trips] == [
+        (1, True, "ran", 0),
+        (1, False, "ran", 26),
+    ]
+    assert [d.delay_seconds for d in trips[1].departures] == [75]
+
+
+def test_a_reinforcement_trip_does_not_stand_in_for_its_base() -> None:
+    extra = observed(event("A", "DEPARTURE", 1, 75))
+    trips = build({key(1, reinforcement=26): extra})
+    assert [(t.journey_number, t.planned, t.status, t.reinforcement) for t in trips] == [
+        (1, True, "missing", 0),
+        (1, False, "ran", 26),
+    ]
+
+
+def test_a_reinforcement_trip_seen_without_events() -> None:
     found = Observations(seen=(at(0), at(1)))
-    with pytest.raises(ValueError, match="reinforcement"):
-        build({key(1, reinforcement=4): found})
+    extra = only([t for t in build({key(1, reinforcement=9): found}) if not t.planned])
+    assert (extra.departures, extra.reinforcement) == ((), 9)
 
 
 def test_a_trip_seen_only_at_its_end_may_not_have_run() -> None:
