@@ -185,3 +185,82 @@ over. Only `data-*` reports an unreachable database. At healthchecks.io every ch
 of 5 minutes and a grace time of 15 minutes (`data-*`, `website`) or 1 hour (the rest).
 
     docker compose logs --since 2h monitor
+
+## Lines
+
+Which operators and lines are recorded, stored and served is set in `config.toml`; the GVB metro
+is recorded with `config.siri.toml`. A service reads its configuration when it starts, so restart
+the ones whose sections changed.
+
+| Key | What it does | Read by |
+|---|---|---|
+| `[source] topics` | the streams the recorder subscribes to | `collector` (`collector-siri`) |
+| `[monitoring] watched_topics` | topics the recorder warns about when they go quiet | `collector` (`collector-siri`) |
+| `[timetables] operators` | whose NeTEx timetables are archived | `timetables`, `api`, `days`, `monitor` |
+| `[loader] data_owners` | whose KV6 and KV17 messages are stored | `loader` |
+| `[api] lines` | the lines served, as `operator/mode/code` with `*` for any mode or code | `api`, `days`, `monitor` |
+| `[[api.realtime]]` | which recorder and topics carry the real-time data of which lines; `match_by_time` when journey numbers can't be trusted | `api`, `days`, `monitor` |
+| `[api] no_realtime` | served lines that report nothing, so their trips are `unknown` | `api`, `days` |
+| `[api.operators]` | an API operator that is only some NeTEx series (`timetables`, `series`) of a timetable operator | `api`, `days` |
+| `[api] ignore_planning_numbers` | planning numbers in the timetable that are not a service riders see | `api`, `days` |
+| `[[api.limitations]]` | lines whose data is known to be weak | `api` |
+| `[[monitor.feeds]]` | the lines watched together for a frozen feed | `monitor` |
+
+The services refuse to start on a configuration that doesn't add up: a served line without a
+real-time source or a `no_realtime` entry (or with both), overlapping real-time entries, an
+operator whose timetables aren't archived, a limitation on a line that isn't served, or a served
+line that isn't in exactly one feed.
+
+### Adding an operator or region
+
+1. Check that the recorder already subscribes to its topics. If not, add them to `[source] topics`
+   and `[monitoring] watched_topics` and restart `collector`; nothing from before that is
+   recorded.
+2. Add it to `[timetables] operators` and `[loader] data_owners` when it isn't there.
+3. Add its lines to `[api] lines`, with an `[[api.realtime]]` entry or `no_realtime`, and where
+   needed `[api.operators]` and `ignore_planning_numbers`.
+4. Add a `[[monitor.feeds]]` entry, and create the check `feed-<name>` at healthchecks.io before
+   `monitor` restarts.
+5. `docker compose restart timetables loader api days monitor`.
+6. A new data owner's earlier messages are only in the raw archive: [replay](#replay) it. For new
+   lines, [compute the stored days again](#day-results); a day that is already computed for the
+   operator doesn't get them by itself.
+
+Before trusting the numbers, check for a few days and lines:
+
+- delays against the raw messages of the same trips;
+- trips that are `missing` or unplanned in large numbers, which usually means that the timetable
+  and the real-time data don't match, or that planning numbers should be ignored;
+- long stretches without any trip while the recorder was connected (a frozen feed).
+
+### Removing one
+
+Take it out of `[api] lines`, `[[api.realtime]]` or `no_realtime`, `[[api.limitations]]`,
+`[api.operators]`, `ignore_planning_numbers` and `[[monitor.feeds]]`, and delete its check at
+healthchecks.io. For a whole operator also take it out of `[loader] data_owners` and
+`[timetables] operators` unless another operator reads them. Restart the services as above. Stored
+days stay until the window drops them, and are no longer served.
+
+### Known limitations
+
+A line gets one when its numbers were investigated, the cause is known and our code can't fix it.
+The API returns the reason in `meta.line.limitations` and the website shows a warning for it.
+
+    [[api.limitations]]
+    reason = "event_service"
+    lines = ["ret/tram/12"]
+
+| Reason | Meaning |
+|---|---|
+| `event_service` | runs for events, so the typical delay can mislead, and "not seen" means no data |
+| `unreliable_vehicles` | some vehicles report poorly, so trips can show as not seen while they ran |
+
+Add or change an entry, then `docker compose restart api`. Note in the decision log what was
+investigated and why the line got the reason.
+
+A new reason code needs more than configuration: add it to `Reason` in
+`src/ov_reliability/config.py`, update `tests/fixtures/openapi.json`, deploy the API, then
+regenerate the website's schema (`npm run types`) and word the reason in its texts; the website
+doesn't type-check until it has both languages.
+
+When the cause is fixed, remove the entry, restart `api` and note that too.
