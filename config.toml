@@ -193,6 +193,13 @@ ignore_planning_numbers = [
   "cxx-anf/A960", "cxx-anf/A966", "cxx-anf/A967", "cxx-anf/E905", "cxx-anf/E911",
   "cxx-anf/X961", "cxx-anf/X963", "cxx-anf/X968", "cxx-anf/X969",
   "cxx-nhn/H928", "cxx-nhn/H964", "cxx-nhn/H967",
+  # Not on-demand: Transdev ANF's 1-5, 7-9, 11 and 12 are each a different line in Arnhem (A),
+  # Ede (E) and Nijmegen (X) under one public number, which the API can't tell apart yet, so
+  # they are left out until it can (decision 156).
+  "cxx-anf/A001", "cxx-anf/E001", "cxx-anf/X001", "cxx-anf/A002", "cxx-anf/E002", "cxx-anf/X002",
+  "cxx-anf/A003", "cxx-anf/E003", "cxx-anf/X003", "cxx-anf/A004", "cxx-anf/E004", "cxx-anf/X004",
+  "cxx-anf/A005", "cxx-anf/X005", "cxx-anf/A007", "cxx-anf/X007", "cxx-anf/A008", "cxx-anf/X008",
+  "cxx-anf/A009", "cxx-anf/X009", "cxx-anf/A011", "cxx-anf/X011", "cxx-anf/A012", "cxx-anf/X012",
 ]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
