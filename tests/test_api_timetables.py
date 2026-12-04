@@ -6,7 +6,12 @@ from netexfile import NAME, SMALL, index_line, write_netex
 
 from ov_reliability.api import timetables
 from ov_reliability.api.timetables import PlanCache
-from ov_reliability.timetables.netex import TimetableFile, read_timetable
+from ov_reliability.timetables.netex import (
+    TimetableFile,
+    TimetableHeader,
+    read_header,
+    read_timetable,
+)
 from ov_reliability.timetables.plan import NoTimetableError
 
 SUNDAY = date(2026, 10, 11)
@@ -51,3 +56,19 @@ def test_no_timetable_passes_through(tmp_path: Path) -> None:
     (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
     with pytest.raises(NoTimetableError, match="htm covers 2026-10-12"):
         PlanCache(tmp_path).timetables("htm", date(2026, 10, 12))
+
+
+def test_a_header_is_read_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    found: list[str] = []
+
+    def counting(path: Path) -> TimetableHeader:
+        found.append(path.name)
+        return read_header(path)
+
+    monkeypatch.setattr(timetables, "read_header", counting)
+    write_netex(tmp_path)
+    (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
+    cache = PlanCache(tmp_path)
+    cache.timetables("htm", SUNDAY)
+    cache.timetables("htm", SUNDAY)
+    assert found == [NAME]

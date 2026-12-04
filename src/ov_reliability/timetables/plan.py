@@ -167,6 +167,7 @@ def load_timetables(
     day: date,
     read: Callable[[Path], TimetableFile] = read_timetable,
     series: Collection[str] | None = None,
+    header_of: Callable[[Path], TimetableHeader] = read_header,
 ) -> list[TimetableFile]:
     """The files of an operator that are in force on `day`, one per series.
 
@@ -179,7 +180,7 @@ def load_timetables(
         path = timetables_dir / entry.file
         if not path.is_file():
             raise TimetableError(entry.file, f"is in {INDEX_NAME} but missing")
-        header = read_header(path)
+        header = header_of(path)
         if series is None or header.series in series:
             headers.append(header)
     chosen = choose_files(headers, operator, day)
