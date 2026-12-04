@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ov_reliability.config import Reason
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import DirectionHistory
 from ov_reliability.stats.stops import stop_name
@@ -157,6 +158,7 @@ class MetaLine(_Model):
     code: str
     planning_numbers: list[str]
     realtime: bool
+    limitations: list[Reason] = Field(description="Why this line's data is known to be weak")
 
 
 class GapOut(_Model):

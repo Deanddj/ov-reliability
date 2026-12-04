@@ -63,6 +63,8 @@ def test_repository_config_is_valid() -> None:
     assert metro.match_by_time
     assert not sneltram.match_by_time
     assert ("htm", "54") in api.ignore_planning_numbers
+    assert api.limitations_for("ret", "tram", "12") == ["event_service"]
+    assert api.limitations_for("gvb", "tram", "5") == ["unreliable_vehicles"]
 
 
 def test_days_section(tmp_path: Path) -> None:
@@ -405,6 +407,33 @@ def test_every_line_has_exactly_one_kind_of_source(changes: dict[str, Any], mess
 
 def test_a_line_without_realtime_data_is_served() -> None:
     ApiConfig.model_validate(_api(lines=["htm/tram/3", "gvb/ferry/902"]))
+
+
+def test_limitations_are_found_per_line() -> None:
+    api = ApiConfig.model_validate(
+        _api(
+            lines=["htm/*/*"],
+            limitations=[
+                {"reason": "unreliable_vehicles", "lines": ["htm/tram/3"]},
+                {"reason": "event_service", "lines": ["htm/tram/*"]},
+                {"reason": "event_service", "lines": ["htm/tram/3"]},
+            ],
+        )
+    )
+    assert api.limitations_for("htm", "tram", "3") == ["event_service", "unreliable_vehicles"]
+    assert api.limitations_for("htm", "bus", "1") == []
+
+
+def test_unknown_limitation_reason_is_refused() -> None:
+    entry = {"reason": "weird", "lines": ["htm/tram/3"]}
+    with pytest.raises(ValidationError, match="Input should be 'event_service'"):
+        ApiConfig.model_validate(_api(lines=["htm/*/*"], limitations=[entry]))
+
+
+def test_a_limitation_of_an_unserved_line_is_refused() -> None:
+    entry = {"reason": "event_service", "lines": ["gvb/tram/5"]}
+    with pytest.raises(ValidationError, match="gvb/tram/5 is not served"):
+        ApiConfig.model_validate(_api(lines=["htm/*/*"], limitations=[entry]))
 
 
 def test_overlapping_realtime_entries_are_refused() -> None:
