@@ -637,6 +637,17 @@
       },
       "LineOut": {
         "properties": {
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -670,6 +681,7 @@
           "mode",
           "code",
           "name",
+          "brand",
           "planning_numbers",
           "realtime"
         ],

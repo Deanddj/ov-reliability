@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from netexfile import NAME, SMALL, write_netex
+from netexfile import NAME, SMALL, branded, write_netex
 
 from ov_reliability.timetables.netex import (
     LOCAL,
@@ -42,10 +42,26 @@ def test_timetable_header_matches_read_header(tmp_path: Path) -> None:
 
 def test_lines_by_planning_number(tmp_path: Path) -> None:
     assert read_timetable(write_netex(tmp_path)).lines == {
-        "3": Line("3", "tram", "Zoetermeer - Loosduinen"),
-        "53": Line("3", "tram", "Zoetermeer - Den Haag Centraal"),
-        "4": Line("4", "tram", "Lansingerland - Uithof"),
+        "3": Line("3", "tram", "Zoetermeer - Loosduinen", None),
+        "53": Line("3", "tram", "Zoetermeer - Den Haag Centraal", None),
+        "4": Line("4", "tram", "Lansingerland - Uithof", None),
     }
+
+
+def test_line_brand_is_the_branding_name(tmp_path: Path) -> None:
+    text = branded(
+        SMALL, {"3": "NL:T:Branding:C", "53": "NL:T:Branding:C"}, {"NL:T:Branding:C": "Connexxion"}
+    )
+    lines = read_timetable(write_netex(tmp_path, text)).lines
+    assert lines["3"].brand == "Connexxion"
+    assert lines["53"].brand == "Connexxion"
+    assert lines["4"].brand is None
+
+
+def test_a_brand_that_is_not_in_the_file_is_an_error(tmp_path: Path) -> None:
+    text = branded(SMALL, {"3": "NL:T:Branding:X"}, {})
+    with pytest.raises(TimetableError, match="Branding:X"):
+        read_timetable(write_netex(tmp_path, text))
 
 
 def test_journeys(tmp_path: Path) -> None:
