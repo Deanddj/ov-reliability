@@ -104,6 +104,10 @@ lines = ["uov/bus/*"]
 name = "uov-tram"
 lines = ["uov/tram/*"]
 
+[[monitor.feeds]]
+name = "cxx-aml"
+lines = ["cxx-aml/*/*"]
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
@@ -116,25 +120,29 @@ busiest_lines = 10
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
+  "cxx-aml/*/*",
 ]
 # Lines with no real-time data anywhere: their trips are "unknown", never "missing".
 # GVB 461, 463 and 464 are the free Gelderlandplein buses, which publish nothing. RET's
 # neighbourhood buses (547, 567, 569, 612), shuttle 701 and its small suburban lines publish
-# nothing either.
+# nothing either. Connexxion AML 149 and 164 are not monitored in the timetable and publish nothing.
 no_realtime = [
   "gvb/bus/461", "gvb/bus/463", "gvb/bus/464",
   "ret/bus/52", "ret/bus/547", "ret/bus/567", "ret/bus/569", "ret/bus/602", "ret/bus/603",
   "ret/bus/606", "ret/bus/607", "ret/bus/608", "ret/bus/609", "ret/bus/610", "ret/bus/612",
   "ret/bus/701",
+  "cxx-aml/bus/149", "cxx-aml/bus/164",
 ]
 # Planning numbers in the timetable that are not a service riders see. HTM plans these every
 # day but never runs them; 98 and 99 are test lines. HTM 53 (tram 3, Arnold Spoelplein - Laan
 # van NOI) ran on 19-23 October only and has been planned daily without running since 9 November.
-# U-flex is on demand: its journeys in the timetable are bookable time slots, not trips.
+# U-flex and AML Flex (public code OVoM) are on demand: their journeys in the timetable are
+# bookable time slots, not trips.
 ignore_planning_numbers = [
   "htm/53", "htm/54", "htm/67", "htm/68", "htm/75", "htm/89", "htm/90", "htm/97", "htm/98", "htm/99",
   "uov/U903", "uov/U913", "uov/U922", "uov/U927", "uov/U944", "uov/U945", "uov/U957",
   "uov/U958", "uov/U959", "uov/U978",
+  "cxx-aml/M149", "cxx-aml/M163", "cxx-aml/M164",
 ]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
@@ -148,13 +156,14 @@ lines = ["gvb/tram/5"]
 
 # Every served operator: the company name and region the website shows, and which timetables it
 # is read from (its own code's unless `timetables` is given; all series unless `series` is).
-# U-OV is Connexxion's Utrecht concession, the NeTEx series UBI; Connexxion's other regions use
-# the same public codes.
+# An operator code is a company's region when the company has several: U-OV is Connexxion's
+# Utrecht concession, the NeTEx series UBI; Connexxion's regions use the same public codes.
 [api.operators]
 gvb = { name = "GVB", region = "Amsterdam" }
 htm = { name = "HTM", region = "Den Haag" }
 ret = { name = "RET", region = "Rotterdam" }
 uov = { name = "U-OV", region = "Utrecht", timetables = "cxx", series = ["UBI"] }
+cxx-aml = { name = "Connexxion", region = "Amstelland-Meerlanden", timetables = "cxx", series = ["AML"] }
 
 # Which recorder and topics carry the real-time data of which lines.
 [[api.realtime]]
@@ -168,7 +177,7 @@ recorder = "collector"
 topics = ["/GVB/KV6posinfo", "/GVB/KV17cvlinfo"]
 
 [[api.realtime]]
-lines = ["uov/bus/*"]
+lines = ["uov/bus/*", "cxx-aml/*/*"]
 recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]
 

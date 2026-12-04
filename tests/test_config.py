@@ -48,11 +48,17 @@ def test_repository_config_is_valid() -> None:
         LinePattern("ret", "*", "*"),
         LinePattern("uov", "bus", "*"),
         LinePattern("uov", "tram", "*"),
+        LinePattern("cxx-aml", "*", "*"),
     )
     assert api.realtime_for("gvb", "bus", "461") is None
     assert api.realtime_for("ret", "bus", "701") is None
     assert api.timetables_of("uov") == ("cxx", frozenset({"UBI"}))
     assert api.timetables_of("htm") == ("htm", None)
+    assert api.timetables_of("cxx-aml") == ("cxx", frozenset({"AML"}))
+    # AML 149 and 164 publish nothing; AML Flex is on demand (decision 149).
+    assert api.realtime_for("cxx-aml", "bus", "149") is None
+    assert api.realtime_for("cxx-aml", "bus", "300") is not None
+    assert api.ignored("cxx-aml") == {"M149", "M163", "M164"}
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
     assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
@@ -88,6 +94,7 @@ def test_monitor_section() -> None:
         ("gvb-metro", "collector-siri"),
         ("uov-bus", "collector"),
         ("uov-tram", "collector"),
+        ("cxx-aml", "collector"),
     ]
     siri = load_config(REPO_ROOT / "config.siri.toml").monitoring.service_hours
     assert {s.recorder: s.service_hours for s in monitor.data} == {
@@ -99,8 +106,12 @@ def test_monitor_section() -> None:
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ('lines = ["uov/tram/*"]\n\n[api]', 'lines = ["uov/tram/20"]\n\n[api]', "exactly one"),
-        ('lines = ["uov/tram/*"]\n\n[api]', 'lines = ["uov/*/*"]\n\n[api]', "exactly one"),
+        (
+            'lines = ["uov/tram/*"]\n\n[[monitor',
+            'lines = ["uov/tram/20"]\n\n[[monitor',
+            "exactly one",
+        ),
+        ('lines = ["uov/tram/*"]\n\n[[monitor', 'lines = ["uov/*/*"]\n\n[[monitor', "exactly one"),
         ('"gvb/bus/*"]\n\n[[monitor', '"gvb/bus/*", "htm/bus/1"]\n\n[[monitor', "one operator"),
         ('lines = ["gvb/metro/*"]\n\n[[monitor', 'lines = ["gvb/*/*"]\n\n[[monitor', "exactly one"),
         ('recorder = "collector-siri"\n# SIRI', 'recorder = "other"\n# SIRI', "every recorder"),
