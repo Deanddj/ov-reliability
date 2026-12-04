@@ -49,6 +49,11 @@ def test_repository_config_is_valid() -> None:
         LinePattern("uov", "bus", "*"),
         LinePattern("uov", "tram", "*"),
         LinePattern("cxx-aml", "*", "*"),
+        LinePattern("cxx-gooi", "*", "*"),
+        LinePattern("cxx-hlm-ijm", "*", "*"),
+        LinePattern("cxx-hwgo", "*", "*"),
+        LinePattern("cxx-sre", "*", "*"),
+        LinePattern("cxx-zld", "*", "*"),
     )
     assert api.realtime_for("gvb", "bus", "461") is None
     assert api.realtime_for("ret", "bus", "701") is None
@@ -59,6 +64,10 @@ def test_repository_config_is_valid() -> None:
     assert api.realtime_for("cxx-aml", "bus", "149") is None
     assert api.realtime_for("cxx-aml", "bus", "300") is not None
     assert api.ignored("cxx-aml") == {"M149", "M163", "M164"}
+    # Decision 152: Haarlem 4 and 9 publish nothing; Gooi OV-op-Maat is on demand.
+    assert api.realtime_for("cxx-hlm-ijm", "bus", "4") is None
+    assert api.timetables_of("cxx-zld") == ("cxx", frozenset({"ZLD"}))
+    assert api.ignored("cxx-gooi") == {"F506"}
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
     assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
@@ -95,6 +104,11 @@ def test_monitor_section() -> None:
         ("uov-bus", "collector"),
         ("uov-tram", "collector"),
         ("cxx-aml", "collector"),
+        ("cxx-gooi", "collector"),
+        ("cxx-hlm-ijm", "collector"),
+        ("cxx-hwgo", "collector"),
+        ("cxx-sre", "collector"),
+        ("cxx-zld", "collector"),
     ]
     siri = load_config(REPO_ROOT / "config.siri.toml").monitoring.service_hours
     assert {s.recorder: s.service_hours for s in monitor.data} == {

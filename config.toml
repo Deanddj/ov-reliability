@@ -108,6 +108,26 @@ lines = ["uov/tram/*"]
 name = "cxx-aml"
 lines = ["cxx-aml/*/*"]
 
+[[monitor.feeds]]
+name = "cxx-gooi"
+lines = ["cxx-gooi/*/*"]
+
+[[monitor.feeds]]
+name = "cxx-hlm-ijm"
+lines = ["cxx-hlm-ijm/*/*"]
+
+[[monitor.feeds]]
+name = "cxx-hwgo"
+lines = ["cxx-hwgo/*/*"]
+
+[[monitor.feeds]]
+name = "cxx-sre"
+lines = ["cxx-sre/*/*"]
+
+[[monitor.feeds]]
+name = "cxx-zld"
+lines = ["cxx-zld/*/*"]
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
@@ -120,29 +140,37 @@ busiest_lines = 10
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
-  "cxx-aml/*/*",
+  "cxx-aml/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-sre/*/*", "cxx-zld/*/*",
 ]
 # Lines with no real-time data anywhere: their trips are "unknown", never "missing".
 # GVB 461, 463 and 464 are the free Gelderlandplein buses, which publish nothing. RET's
 # neighbourhood buses (547, 567, 569, 612), shuttle 701 and its small suburban lines publish
 # nothing either. Connexxion AML 149 and 164 are not monitored in the timetable and publish nothing.
+# Connexxion Haarlem-IJmond 4 and 9 are monitored in the timetable but published nothing in 60 days.
 no_realtime = [
   "gvb/bus/461", "gvb/bus/463", "gvb/bus/464",
   "ret/bus/52", "ret/bus/547", "ret/bus/567", "ret/bus/569", "ret/bus/602", "ret/bus/603",
   "ret/bus/606", "ret/bus/607", "ret/bus/608", "ret/bus/609", "ret/bus/610", "ret/bus/612",
   "ret/bus/701",
-  "cxx-aml/bus/149", "cxx-aml/bus/164",
+  "cxx-aml/bus/149", "cxx-aml/bus/164", "cxx-hlm-ijm/bus/4", "cxx-hlm-ijm/bus/9",
 ]
 # Planning numbers in the timetable that are not a service riders see. HTM plans these every
 # day but never runs them; 98 and 99 are test lines. HTM 53 (tram 3, Arnold Spoelplein - Laan
 # van NOI) ran on 19-23 October only and has been planned daily without running since 9 November.
-# U-flex and AML Flex (public code OVoM) are on demand: their journeys in the timetable are
-# bookable time slots, not trips.
+# U-flex, AML Flex and Gooi OV-op-Maat (public code OVoM), IJmuiden's cruise bus 885 and HWGO's
+# small 5xx lines and Flex areas are on demand: their journeys in the timetable are bookable time
+# slots, not trips.
 ignore_planning_numbers = [
   "htm/53", "htm/54", "htm/67", "htm/68", "htm/75", "htm/89", "htm/90", "htm/97", "htm/98", "htm/99",
   "uov/U903", "uov/U913", "uov/U922", "uov/U927", "uov/U944", "uov/U945", "uov/U957",
   "uov/U958", "uov/U959", "uov/U978",
   "cxx-aml/M149", "cxx-aml/M163", "cxx-aml/M164",
+  "cxx-gooi/F506", "cxx-hlm-ijm/N885",
+  "cxx-hwgo/Z501", "cxx-hwgo/Z508", "cxx-hwgo/Z509", "cxx-hwgo/Z510", "cxx-hwgo/Z512",
+  "cxx-hwgo/Z514", "cxx-hwgo/Z516", "cxx-hwgo/Z517", "cxx-hwgo/Z521", "cxx-hwgo/Z525",
+  "cxx-hwgo/Z532", "cxx-hwgo/Z533", "cxx-hwgo/Z538", "cxx-hwgo/Z539",
+  "cxx-hwgo/Z571", "cxx-hwgo/Z572", "cxx-hwgo/Z573", "cxx-hwgo/Z574", "cxx-hwgo/Z575",
+  "cxx-hwgo/Z576", "cxx-hwgo/Z577", "cxx-hwgo/Z578", "cxx-hwgo/Z579",
 ]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
@@ -164,6 +192,11 @@ htm = { name = "HTM", region = "Den Haag" }
 ret = { name = "RET", region = "Rotterdam" }
 uov = { name = "U-OV", region = "Utrecht", timetables = "cxx", series = ["UBI"] }
 cxx-aml = { name = "Connexxion", region = "Amstelland-Meerlanden", timetables = "cxx", series = ["AML"] }
+cxx-gooi = { name = "Transdev", region = "Gooi en Vechtstreek", timetables = "cxx", series = ["GOOI"] }
+cxx-hlm-ijm = { name = "Connexxion", region = "Haarlem-IJmond", timetables = "cxx", series = ["HLM-IJM"] }
+cxx-hwgo = { name = "Transdev", region = "Hoeksche Waard en Goeree-Overflakkee", timetables = "cxx", series = ["HWGO"] }
+cxx-sre = { name = "Transdev", region = "Zuidoost-Brabant", timetables = "cxx", series = ["SRE"] }
+cxx-zld = { name = "Connexxion", region = "Zeeland", timetables = "cxx", series = ["ZLD"] }
 
 # Which recorder and topics carry the real-time data of which lines.
 [[api.realtime]]
@@ -177,7 +210,10 @@ recorder = "collector"
 topics = ["/GVB/KV6posinfo", "/GVB/KV17cvlinfo"]
 
 [[api.realtime]]
-lines = ["uov/bus/*", "cxx-aml/*/*"]
+lines = [
+  "uov/bus/*", "cxx-aml/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-sre/*/*",
+  "cxx-zld/*/*",
+]
 recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]
 

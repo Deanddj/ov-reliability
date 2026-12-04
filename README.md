@@ -4,8 +4,8 @@ Can I trust this tram right now? An API that compares the timetable of Dutch tra
 metros with what actually happened, trip by trip, from the real-time data operators publish
 through [NDOV Loket](https://ndovloket.nl).
 
-Live at **https://ov.deanj.dev** (click [here](https://ov.deanj.dev/docs) for the docs) for HTM in The Hague, GVB in Amsterdam, RET in Rotterdam and
-U-OV in Utrecht. More operators follow.
+Live at **https://ov.deanj.dev** (click [here](https://ov.deanj.dev/docs) for the docs) for HTM in The Hague, GVB in Amsterdam, RET in Rotterdam,
+U-OV in Utrecht, and Connexxion and Transdev buses in several regions. More operators follow.
 
 ## Example
 
@@ -37,6 +37,9 @@ departures left more than 74 minutes late.
   ]
 }
 ```
+
+A trip that isn't in the timetable has `planned: false`. Some Connexxion buses run as an extra
+vehicle on a planned journey; such a trip has the journey's number and a `reinforcement` above 0.
 
 ## Endpoints
 
