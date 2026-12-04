@@ -22,6 +22,7 @@ from ov_reliability.loader.store import (
     read_progress,
     reset_for_replay,
     write_batch,
+    write_rows,
 )
 
 TODAY = date(2026, 10, 9)
@@ -230,3 +231,19 @@ def test_replay_reset_keeps_days_before_the_floor(database: psycopg.Connection) 
     days = database.execute("SELECT DISTINCT operating_day FROM stop_events").fetchall()
     assert days == [(date(2026, 10, 7),)]
     assert read_progress(database, "collector") == Progress(Position(None), date(2026, 10, 8), None)
+
+
+def test_write_rows_stores_trips_only(database: psycopg.Connection) -> None:
+    records: list[Record] = [
+        Message(T, "/RIG/KV6posinfo", kv6_message([Event()])),
+        Message(T, "/RIG/KV6posinfo", "<broken>HTM<"),
+        Marker(T, "started", {"run_id": "r1", "topics": ["/RIG/"]}),
+    ]
+    batch = build_batch(records, ["HTM"], TODAY, 90, None)
+    assert batch.bad and batch.markers
+    write_rows(database, batch)
+    stored = contents(database)
+    assert len(stored["stop_events"]) == 1
+    assert len(stored["trips_seen"]) == 1
+    assert not stored["recorder_markers"] and not stored["load_progress"]
+    assert not stored["bad_messages"]

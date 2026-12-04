@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -75,83 +76,7 @@ def write_batch(
 ) -> None:
     """Store a batch and the position after it in one transaction: all of it or none."""
     with conn.transaction(), conn.cursor() as cur:
-        ensure_partitions(conn, batch.days)
-        if batch.events:
-            cur.execute("CREATE TEMP TABLE new_stop_events (LIKE stop_events) ON COMMIT DROP")
-            with cur.copy("COPY new_stop_events FROM STDIN") as copy:
-                for e, source in batch.events:
-                    t = e.trip
-                    copy.write_row(
-                        (
-                            t.operating_day,
-                            t.data_owner,
-                            t.planning_number,
-                            t.journey_number,
-                            t.reinforcement,
-                            e.stop_code,
-                            e.passage,
-                            e.event,
-                            e.event_at,
-                            e.punctuality,
-                            e.received_at,
-                            source,
-                        )
-                    )
-            cur.execute(
-                "INSERT INTO stop_events SELECT * FROM new_stop_events ON CONFLICT DO NOTHING"
-            )
-        if batch.seen:
-            cur.execute("CREATE TEMP TABLE new_trips_seen (LIKE trips_seen) ON COMMIT DROP")
-            with cur.copy("COPY new_trips_seen FROM STDIN") as copy:
-                for s in batch.seen:
-                    t = s.trip
-                    copy.write_row(
-                        (
-                            t.operating_day,
-                            t.data_owner,
-                            t.planning_number,
-                            t.journey_number,
-                            t.reinforcement,
-                            s.first_at,
-                            s.last_at,
-                        )
-                    )
-            cur.execute(
-                """
-                INSERT INTO trips_seen SELECT * FROM new_trips_seen
-                ON CONFLICT (operating_day, data_owner, planning_number, journey_number,
-                             reinforcement)
-                DO UPDATE SET
-                    first_seen_at = LEAST(trips_seen.first_seen_at, EXCLUDED.first_seen_at),
-                    last_seen_at = GREATEST(trips_seen.last_seen_at, EXCLUDED.last_seen_at)
-                """
-            )
-        if batch.mutations:
-            cur.execute(
-                "CREATE TEMP TABLE new_journey_mutations (LIKE journey_mutations) ON COMMIT DROP"
-            )
-            with cur.copy("COPY new_journey_mutations FROM STDIN") as copy:
-                for m, source in batch.mutations:
-                    t = m.trip
-                    copy.write_row(
-                        (
-                            t.operating_day,
-                            t.data_owner,
-                            t.planning_number,
-                            t.journey_number,
-                            t.reinforcement,
-                            m.mutation,
-                            m.stop_code,
-                            m.passage,
-                            m.mutated_at,
-                            m.received_at,
-                            source,
-                        )
-                    )
-            cur.execute(
-                "INSERT INTO journey_mutations SELECT * FROM new_journey_mutations"
-                " ON CONFLICT DO NOTHING"
-            )
+        _write_trip_rows(conn, cur, batch)
         if batch.markers:
             cur.executemany(
                 "INSERT INTO recorder_markers (recorder, event, at, details)"
@@ -174,6 +99,94 @@ def write_batch(
                 data_until = COALESCE(EXCLUDED.data_until, load_progress.data_until)
             """,
             (recorder, position.file_name, position.records, data_until),
+        )
+
+
+def write_rows(conn: psycopg.Connection, batch: Batch) -> None:
+    """Store only a batch's trip rows; for a replay that runs next to the loader."""
+    with conn.transaction(), conn.cursor() as cur:
+        _write_trip_rows(conn, cur, batch)
+
+
+def _write_trip_rows(conn: psycopg.Connection, cur: psycopg.Cursor[Any], batch: Batch) -> None:
+    # Every insert goes in key order, so two writers storing the same trips can't deadlock.
+    ensure_partitions(conn, batch.days)
+    if batch.events:
+        cur.execute("CREATE TEMP TABLE new_stop_events (LIKE stop_events) ON COMMIT DROP")
+        with cur.copy("COPY new_stop_events FROM STDIN") as copy:
+            for e, source in batch.events:
+                t = e.trip
+                copy.write_row(
+                    (
+                        t.operating_day,
+                        t.data_owner,
+                        t.planning_number,
+                        t.journey_number,
+                        t.reinforcement,
+                        e.stop_code,
+                        e.passage,
+                        e.event,
+                        e.event_at,
+                        e.punctuality,
+                        e.received_at,
+                        source,
+                    )
+                )
+        cur.execute(
+            "INSERT INTO stop_events SELECT * FROM new_stop_events"
+            " ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9 ON CONFLICT DO NOTHING"
+        )
+    if batch.seen:
+        cur.execute("CREATE TEMP TABLE new_trips_seen (LIKE trips_seen) ON COMMIT DROP")
+        with cur.copy("COPY new_trips_seen FROM STDIN") as copy:
+            for s in batch.seen:
+                t = s.trip
+                copy.write_row(
+                    (
+                        t.operating_day,
+                        t.data_owner,
+                        t.planning_number,
+                        t.journey_number,
+                        t.reinforcement,
+                        s.first_at,
+                        s.last_at,
+                    )
+                )
+        cur.execute(
+            """
+            INSERT INTO trips_seen SELECT * FROM new_trips_seen ORDER BY 1, 2, 3, 4, 5
+            ON CONFLICT (operating_day, data_owner, planning_number, journey_number,
+                         reinforcement)
+            DO UPDATE SET
+                first_seen_at = LEAST(trips_seen.first_seen_at, EXCLUDED.first_seen_at),
+                last_seen_at = GREATEST(trips_seen.last_seen_at, EXCLUDED.last_seen_at)
+            """
+        )
+    if batch.mutations:
+        cur.execute(
+            "CREATE TEMP TABLE new_journey_mutations (LIKE journey_mutations) ON COMMIT DROP"
+        )
+        with cur.copy("COPY new_journey_mutations FROM STDIN") as copy:
+            for m, source in batch.mutations:
+                t = m.trip
+                copy.write_row(
+                    (
+                        t.operating_day,
+                        t.data_owner,
+                        t.planning_number,
+                        t.journey_number,
+                        t.reinforcement,
+                        m.mutation,
+                        m.stop_code,
+                        m.passage,
+                        m.mutated_at,
+                        m.received_at,
+                        source,
+                    )
+                )
+        cur.execute(
+            "INSERT INTO journey_mutations SELECT * FROM new_journey_mutations"
+            " ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9 ON CONFLICT DO NOTHING"
         )
 
 

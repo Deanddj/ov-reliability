@@ -148,6 +148,20 @@ archives the later of their oldest files counts; the SIRI archive keeps 30 days,
 rebuilds the last 30 days. Start `days` again once the loader has caught up, so it doesn't compute
 a day that is half loaded, and then compute the replayed days again (see below).
 
+A new data owner's history is loaded without stopping anything. Add the owner to
+`[loader] data_owners` and restart `loader` first, so its new messages are stored from then on;
+then replay only that owner from every archive file:
+
+    docker compose run -d --name replay-ebs loader /app/.venv/bin/python -m ov_reliability.loader replay --owner EBS
+    docker logs -f replay-ebs
+    docker rm replay-ebs
+
+It runs next to the loader and stores only that owner's stop events, seen trips and mutations,
+from the day after the oldest archive file on. Load positions, recorder markers and other owners
+stay as they are, and bad messages are only counted in its last log line. Storing a row twice
+changes nothing, so the overlap with the loader is harmless and a stopped replay can be started
+again. A 60-day archive takes a few hours.
+
 ## Day results
 
 The `days` service computes every finished operating day once, with the rules of `/trips`, and
@@ -227,9 +241,9 @@ line that isn't in exactly one feed.
 4. Add a `[[monitor.feeds]]` entry, and create the check `feed-<name>` at healthchecks.io before
    `monitor` restarts.
 5. `docker compose restart timetables loader api days monitor`.
-6. A new data owner's earlier messages are only in the raw archive: [replay](#replay) it. For new
-   lines, [compute the stored days again](#day-results); a day that is already computed for the
-   operator doesn't get them by itself.
+6. A new data owner's earlier messages are only in the raw archive: [replay](#replay) that
+   owner. For new lines, [compute the stored days again](#day-results); a day that is already
+   computed for the operator doesn't get them by itself.
 
 Before trusting the numbers, check for a few days and lines:
 
