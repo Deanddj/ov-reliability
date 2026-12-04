@@ -22,6 +22,7 @@ from ov_reliability.api.timetables import PlanCache
 from ov_reliability.collector.records import Marker
 from ov_reliability.config import ApiConfig
 from ov_reliability.kv6.parse import Mutation, StopEvent, TripKey
+from ov_reliability.stats import line as line_stats
 from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Departure, Observations, Trip
@@ -197,6 +198,38 @@ def test_an_operator_can_be_part_of_another(timetables: Path) -> None:
     assert body["meta"]["line"]["planning_numbers"] == ["3"]
     assert store.calls[0].startswith("observations HTM ['3', '53'] ")
     assert test_client.get("/v1/lines/htm/tram/3/trips").status_code == 404
+
+
+def test_lines_are_kept_until_the_day_or_the_index_changes(
+    timetables: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    original = line_stats.served_lines
+
+    def counting(settings: ApiConfig, operator: str, *args: Any) -> Any:
+        calls.append(operator)
+        return original(settings, operator, *args)
+
+    monkeypatch.setattr("ov_reliability.api.app.served_lines", counting)
+    now = [NOW]
+    store = FakeStore()
+
+    @contextmanager
+    def connect() -> Iterator[FakeStore]:
+        yield store
+
+    app = create_app(api_settings(), connect, PlanCache(timetables), lambda: now[0], time(9), 90)
+    test_client = TestClient(app)
+    first = get(test_client, "/v1/lines")
+    assert get(test_client, "/v1/lines") == first
+    assert calls == ["htm"]
+    now[0] = NOW + timedelta(days=1)
+    get(test_client, "/v1/lines")
+    assert calls == ["htm", "htm"]
+    with (timetables / "index.jsonl").open("a") as index:
+        index.write(index_line(f"htm/{NAME}"))
+    get(test_client, "/v1/lines")
+    assert calls == ["htm", "htm", "htm"]
 
 
 def test_lines_leave_out_ignored_planning_numbers(timetables: Path) -> None:
