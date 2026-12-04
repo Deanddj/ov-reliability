@@ -217,8 +217,13 @@ line that isn't in exactly one feed.
    and `[monitoring] watched_topics` and restart `collector`; nothing from before that is
    recorded.
 2. Add it to `[timetables] operators` and `[loader] data_owners` when it isn't there.
-3. Add an `[api.operators]` entry with its `name` and `region`. Add its lines to `[api] lines`,
-   with an `[[api.realtime]]` entry or `no_realtime`, and where needed `ignore_planning_numbers`.
+3. Add an `[api.operators]` entry with its `name` and `region`. For one region of a company
+   whose timetables cover several, the code names both (`cxx-aml`) and the entry gives the
+   timetable operator and its NeTEx series: `timetables = "cxx", series = ["AML"]`. Add its lines
+   to `[api] lines`, with an `[[api.realtime]]` entry or `no_realtime`, and where needed
+   `ignore_planning_numbers`. A scheduled line that publishes no real-time data goes in
+   `no_realtime`, so riders find it and read that there is no data; an on-demand service or a
+   planning number that never runs goes in `ignore_planning_numbers`.
 4. Add a `[[monitor.feeds]]` entry, and create the check `feed-<name>` at healthchecks.io before
    `monitor` restarts.
 5. `docker compose restart timetables loader api days monitor`.

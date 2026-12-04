@@ -31,6 +31,7 @@ FEEDS = {
     "gvb-metro": ("gvb", "metro", "52", "GVB", "52"),
     "uov-bus": ("uov", "bus", "7", "CXX", "U007"),
     "uov-tram": ("uov", "tram", "20", "CXX", "U020"),
+    "cxx-aml": ("cxx-aml", "bus", "300", "CXX", "M300"),
 }
 CHECKS = {
     "data-collector", "data-collector-siri", "days", "disk", "timetables", "website",
@@ -63,7 +64,7 @@ class Round:
         self.database_down = False
         self.conn = conn
         ensure_partitions(conn, [DAY, DAY - timedelta(days=1)])
-        for operator in ("htm", "ret", "gvb", "uov"):
+        for operator in ("htm", "ret", "gvb", "uov", "cxx-aml"):
             for back in range(1, 8):
                 write_days(conn, operator, DAY - timedelta(days=back))
         for feed in FEEDS:
