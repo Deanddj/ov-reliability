@@ -1,11 +1,13 @@
 """The HTTP endpoints: served lines, and per line its trips and their summary."""
 
+import logging
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterable
-from contextlib import AbstractContextManager
+from collections.abc import AsyncIterator, Callable, Hashable, Iterable
+from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
-from threading import Lock
+from threading import Event, Lock, Thread
+from time import monotonic
 from typing import Annotated, Literal, Protocol
 
 from fastapi import FastAPI, HTTPException, Query
@@ -71,10 +73,14 @@ class ApiStore(Store, Protocol):
 
 type Direction = Literal["inbound", "outbound"]
 
+log = logging.getLogger("ov_reliability.api")
+
 TIME_HELP = "ISO 8601 with a UTC offset; send '+' as %2B"
 BUSIEST_DAYS = 28
 # One line's history answer holds up to about 100 kB in memory.
 KEPT_HISTORIES = 512
+# How often the warm-up looks for a new day or a new timetable file.
+WARM_EVERY = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -91,10 +97,18 @@ def create_app(
     compute_after: time,
     window_days: int,
 ) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        stop = Event()
+        Thread(target=warm_up, args=(stop,), name="warm-up", daemon=True).start()
+        yield
+        stop.set()
+
     app = FastAPI(
         title="ov-reliability",
         summary="Can I trust this line right now? Trips and delays of Dutch public transport.",
         version="1",
+        lifespan=lifespan,
     )
 
     # Building these answers takes a CPU-bound second or more, and they only change with the
@@ -107,6 +121,27 @@ def create_app(
     def lines() -> LinesResponse:
         today = clock().astimezone(LOCAL).date()
         return kept_lines.get((today, plans.index_version()), lambda: _lines(today))
+
+    def warm_up(stop: Event) -> None:
+        """Parses today's timetables before a visitor asks, by building the /v1/lines answer.
+
+        Parsing them took 30 s on 2026-12-04; the api keeps answering meanwhile (decision 142).
+        """
+        done = None
+        while True:
+            today = clock().astimezone(LOCAL).date()
+            key = (today, plans.index_version())
+            if key != done:
+                started = monotonic()
+                try:
+                    lines()
+                    log.info("Timetables of %s ready in %.1f s", today, monotonic() - started)
+                except Exception:
+                    # The thread must outlive a bad file; a visitor gets the same error loudly.
+                    log.exception("Cannot read the timetables of %s", today)
+                done = key
+            if stop.wait(WARM_EVERY.total_seconds()):
+                return
 
     def _lines(today: date) -> LinesResponse:
         found: list[LineOut] = []
