@@ -240,7 +240,7 @@ class ApiConfig(_Section):
     max_range_days: int = Field(ge=1)
     missing_after_minutes: int = Field(ge=1)
     feed_gap_minutes: int = Field(ge=1)
-    busiest_per_operator: int = Field(ge=1)
+    busiest_lines: int = Field(ge=1)
     lines: LinePatterns = Field(min_length=1)
     no_realtime: LinePatterns
     # Kept as "operator/planning number" pairs (decision 069).

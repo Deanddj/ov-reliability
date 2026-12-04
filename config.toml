@@ -111,8 +111,8 @@ missing_after_minutes = 15
 # When trips are due and none of the feed's trips is seen for this long, the feed is taken to be
 # frozen: it can stay connected and keep sending messages about old trips.
 feed_gap_minutes = 30
-# How many lines per operator /v1/busiest lists.
-busiest_per_operator = 2
+# How many lines /v1/busiest lists, over all operators.
+busiest_lines = 10
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",

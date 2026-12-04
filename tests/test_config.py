@@ -362,7 +362,7 @@ def test_bad_ignored_planning_numbers_are_refused(entry: object) -> None:
         ("max_range_days", 0),
         ("missing_after_minutes", 0),
         ("feed_gap_minutes", 0),
-        ("busiest_per_operator", 0),
+        ("busiest_lines", 0),
         ("lines", []),
         ("unexpected", 1),
     ],

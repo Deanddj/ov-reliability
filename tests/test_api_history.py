@@ -286,13 +286,15 @@ def client_for(database: psycopg.Connection, timetables: Path, **changes: Any) -
     return TestClient(app)
 
 
-def write_lines(conn: psycopg.Connection, day: date = DAY, **lines: tuple[DayTrip, ...]) -> None:
+def write_lines(
+    conn: psycopg.Connection, day: date = DAY, operator: str = "htm", **lines: tuple[DayTrip, ...]
+) -> None:
     """One operator-day, with lines named like tram_3."""
     stored_lines = []
     for name, trips in lines.items():
         mode, code = name.split("_")
         stored_lines.append(LineDay(mode, code, True, 0, (), (), trips))
-    write_day(conn, "htm", day, stored_lines, NOW)
+    write_day(conn, operator, day, stored_lines, NOW)
 
 
 def test_busiest_ranks_the_served_lines_by_trips_that_ran(
@@ -319,7 +321,7 @@ def test_busiest_ranks_the_served_lines_by_trips_that_ran(
 @pytest.mark.parametrize(
     ("changes", "codes"),
     [
-        ({"busiest_per_operator": 1}, ["3"]),
+        ({"busiest_lines": 1}, ["3"]),
         (
             {
                 "no_realtime": ["htm/tram/3"],
@@ -335,6 +337,24 @@ def test_busiest_follows_the_settings(
     write_lines(database, tram_3=(stored(1), stored(2)), tram_4=(stored(3),))
     body = get(client_for(database, tmp_path, **changes), "/v1/busiest")
     assert [line["code"] for line in body["lines"]] == codes
+
+
+def test_busiest_ranks_across_operators(database: psycopg.Connection, tmp_path: Path) -> None:
+    write_lines(database, tram_3=tuple(stored(n) for n in range(5)), tram_4=(stored(9),))
+    write_lines(database, operator="ret", bus_7=tuple(stored(n) for n in range(3)))
+    changes = {
+        "busiest_lines": 2,
+        "lines": ["htm/tram/3", "htm/tram/4", "ret/bus/7"],
+        "realtime": [
+            {"lines": ["htm/*/*"], "recorder": "collector", "topics": ["/RIG/"]},
+            {"lines": ["ret/*/*"], "recorder": "collector", "topics": ["/RET/"]},
+        ],
+    }
+    body = get(client_for(database, tmp_path, **changes), "/v1/busiest")
+    assert [(line["operator"], line["code"], line["trips"]) for line in body["lines"]] == [
+        ("htm", "3", 5),
+        ("ret", "7", 3),
+    ]
 
 
 def test_busiest_is_kept_until_the_stored_days_change(
