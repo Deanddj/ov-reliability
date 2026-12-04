@@ -204,6 +204,18 @@ def test_an_operator_can_be_part_of_another(timetables: Path) -> None:
     assert test_client.get("/v1/lines/htm/tram/3/trips").status_code == 404
 
 
+def test_operators_lists_the_served_operators_with_names(timetables: Path) -> None:
+    lines = ["htm/tram/3", "ret/*/*", "gvb/bus/1"]
+    test_client = client(timetables, FakeStore(), lines=lines, no_realtime=lines[1:])
+    assert get(test_client, "/v1/operators") == {
+        "operators": [
+            {"operator": "gvb", "name": "GVB", "region": "Amsterdam"},
+            {"operator": "htm", "name": "HTM", "region": "Den Haag"},
+            {"operator": "ret", "name": "RET", "region": "Rotterdam"},
+        ]
+    }
+
+
 def test_lines_are_kept_until_the_day_or_the_index_changes(
     timetables: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

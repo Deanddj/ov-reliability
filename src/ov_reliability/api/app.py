@@ -24,6 +24,8 @@ from ov_reliability.api.render import (
     LinesResponse,
     Meta,
     MetaLine,
+    OperatorOut,
+    OperatorsResponse,
     RangeError,
     StopLine,
     StopOut,
@@ -116,6 +118,16 @@ def create_app(
     kept_lines = _Kept[LinesResponse](1)
     kept_stops = _Kept[StopsResponse](1)
     kept_histories = _Kept[HistoryResponse](KEPT_HISTORIES)
+
+    @app.get("/v1/operators")
+    def operators() -> OperatorsResponse:
+        served = {pattern.operator for pattern in settings.lines}
+        found = [
+            OperatorOut(operator=code, name=source.name, region=source.region)
+            for code, source in settings.operators.items()
+            if code in served
+        ]
+        return OperatorsResponse(operators=sorted(found, key=lambda o: (o.name, o.region)))
 
     @app.get("/v1/lines")
     def lines() -> LinesResponse:

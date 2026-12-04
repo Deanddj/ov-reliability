@@ -148,6 +148,16 @@ class LineOut(_Model):
     realtime: bool
 
 
+class OperatorOut(_Model):
+    operator: str
+    name: str
+    region: str
+
+
+class OperatorsResponse(_Model):
+    operators: list[OperatorOut]
+
+
 class LinesResponse(_Model):
     lines: list[LineOut]
 
