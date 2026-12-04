@@ -1,6 +1,7 @@
 """The HTTP endpoints: served lines, and per line its trips and their summary."""
 
-from collections.abc import Callable, Iterable
+from collections import OrderedDict
+from collections.abc import Callable, Hashable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -72,6 +73,8 @@ type Direction = Literal["inbound", "outbound"]
 
 TIME_HELP = "ISO 8601 with a UTC offset; send '+' as %2B"
 BUSIEST_DAYS = 28
+# One line's history answer holds up to about 100 kB in memory.
+KEPT_HISTORIES = 512
 
 
 @dataclass(frozen=True)
@@ -94,9 +97,18 @@ def create_app(
         version="1",
     )
 
+    # Building these answers takes a CPU-bound second or more, and they only change with the
+    # stored days or the archived timetables.
+    kept_lines = _Kept[LinesResponse](1)
+    kept_stops = _Kept[StopsResponse](1)
+    kept_histories = _Kept[HistoryResponse](KEPT_HISTORIES)
+
     @app.get("/v1/lines")
     def lines() -> LinesResponse:
         today = clock().astimezone(LOCAL).date()
+        return kept_lines.get((today, plans.index_version()), lambda: _lines(today))
+
+    def _lines(today: date) -> LinesResponse:
         found: list[LineOut] = []
         for operator in sorted({pattern.operator for pattern in settings.lines}):
             files = _timetables(plans, settings.timetables_of(operator), today)
@@ -178,16 +190,31 @@ def create_app(
         with connect() as store:
             if not store.has_line(operator, mode, code):
                 raise HTTPException(404, f"line {operator}/{mode}/{code} has no stored days")
-            computed = store.computed_days(operator, first, last)
-            line_days = store.line_days(operator, mode, code, first, last)
-            trips = store.day_trips(operator, mode, code, first, last)
-        _check_stops(trips, from_stop, to_stop)
+            key = (operator, mode, code, first, last, filters, store.days_version(first, last))
+            return kept_histories.get(
+                key, lambda: _history(store, operator, mode, code, first, last, filters, now)
+            )
+
+    def _history(
+        store: ApiStore,
+        operator: str,
+        mode: str,
+        code: str,
+        first: date,
+        last: date,
+        filters: Filters,
+        now: datetime,
+    ) -> HistoryResponse:
+        computed = store.computed_days(operator, first, last)
+        line_days = store.line_days(operator, mode, code, first, last)
+        trips = store.day_trips(operator, mode, code, first, last)
+        _check_stops(trips, filters.from_stop, filters.to_stop)
         every = [first + timedelta(days=i) for i in range((last - first).days + 1)]
         wanted = [
             day for day in every if filters.weekdays is None or day.weekday() in filters.weekdays
         ]
         counted = [day for day in line_days if day.operating_day in wanted]
-        whole = direction is None and filters.between is None and from_stop is None
+        whole = filters.direction is None and filters.between is None and filters.from_stop is None
         return HistoryResponse(
             meta=HistoryMeta(
                 line=MetaLine(
@@ -261,7 +288,12 @@ def create_app(
     @app.get("/v1/stops")
     def stops() -> StopsResponse:
         with connect() as store:
-            patterns = store.stop_patterns()
+            # Any stored day may be among the latest that stop_patterns reads.
+            key = store.days_version(date.min, date.max)
+            return kept_stops.get(key, lambda: _stops(store))
+
+    def _stops(store: ApiStore) -> StopsResponse:
+        patterns = store.stop_patterns()
         found: dict[tuple[str, str], set[tuple[str, str, str | None]]] = {}
         names: dict[tuple[str, str], str] = {}
         for operator, mode, code, pattern in patterns:
@@ -359,6 +391,28 @@ def create_app(
         return _Result(meta, found)
 
     return app
+
+
+class _Kept[T]:
+    """The most recently used answers by key, at most `size` of them."""
+
+    def __init__(self, size: int) -> None:
+        self._size = size
+        self._answers: OrderedDict[Hashable, T] = OrderedDict()
+        # Computing happens outside the lock, so a kept answer is never stuck behind a slow one.
+        self._lock = Lock()
+
+    def get(self, key: Hashable, compute: Callable[[], T]) -> T:
+        with self._lock:
+            if key in self._answers:
+                self._answers.move_to_end(key)
+                return self._answers[key]
+        found = compute()
+        with self._lock:
+            self._answers[key] = found
+            while len(self._answers) > self._size:
+                self._answers.popitem(last=False)
+        return found
 
 
 def _check_stops(trips: Iterable[DayTrip], *wanted: str | None) -> None:

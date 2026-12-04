@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ov_reliability.timetables.netex import TimetableFile, read_header, read_timetable
 from ov_reliability.timetables.plan import load_timetables
+from ov_reliability.timetables.store import INDEX_NAME
 
 # A parsed HTM file holds about 26 MB; eight files cover a week of requests across a change
 # of timetable.
@@ -25,3 +26,8 @@ class PlanCache:
         self, operator: str, day: date, series: Collection[str] | None = None
     ) -> list[TimetableFile]:
         return load_timetables(self.directory, operator, day, self._read, series, self._header)
+
+    def index_version(self) -> tuple[int, int]:
+        """Changes when the archiver adds a file."""
+        found = (self.directory / INDEX_NAME).stat()
+        return found.st_size, found.st_mtime_ns

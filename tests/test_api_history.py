@@ -359,3 +359,52 @@ def test_busiest_is_kept_until_the_stored_days_change(
 
 def test_busiest_without_stored_days_is_empty(database: psycopg.Connection, tmp_path: Path) -> None:
     assert get(client_for(database, tmp_path), "/v1/busiest")["lines"] == []
+
+
+def counted(monkeypatch: pytest.MonkeyPatch, method: str) -> list[tuple[Any, ...]]:
+    """The arguments of each call to a Reader method."""
+    calls: list[tuple[Any, ...]] = []
+    original = getattr(Reader, method)
+
+    def counting(self: Reader, *args: Any) -> Any:
+        calls.append(args)
+        return original(self, *args)
+
+    monkeypatch.setattr(Reader, method, counting)
+    return calls
+
+
+def test_history_is_kept_until_the_stored_days_change(
+    api: TestClient, database: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads = counted(monkeypatch, "day_trips")
+    write(database, stored(1))
+    first = get(api, TRAM3)
+    assert get(api, TRAM3) == first
+    assert len(reads) == 1
+    # Other filters are another answer.
+    get(api, TRAM3, direction="outbound")
+    assert len(reads) == 2
+    write(database, stored(2, DAY - timedelta(days=1)), day=DAY - timedelta(days=1))
+    assert get(api, TRAM3)["meta"]["days"] == ["2026-10-06", "2026-10-07"]
+    assert len(reads) == 3
+
+
+def test_history_errors_are_not_kept(api: TestClient, database: psycopg.Connection) -> None:
+    write(database, stored(1))
+    assert api.get(TRAM3, params={"from_stop": "Nowhere"}).status_code == 404
+    assert api.get(TRAM3, params={"from_stop": "Nowhere"}).status_code == 404
+
+
+def test_stops_are_kept_until_the_stored_days_change(
+    api: TestClient, database: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads = counted(monkeypatch, "stop_patterns")
+    write(database, stored(1))
+    first = get(api, "/v1/stops")
+    assert get(api, "/v1/stops") == first
+    assert len(reads) == 1
+    earlier = DAY - timedelta(days=1)
+    write(database, stored(2, earlier, ("A", "C")), day=earlier)
+    assert [stop["name"] for stop in get(api, "/v1/stops")["stops"]] == ["A", "B", "C"]
+    assert len(reads) == 2
