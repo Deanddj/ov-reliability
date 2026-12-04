@@ -207,6 +207,7 @@ class TripOut(_Model):
     planning_number: str
     journey_number: int
     planned: bool
+    reinforcement: int
     direction: str | None
     destination: str | None
     planned_start: str | None
@@ -362,6 +363,7 @@ def trip_out(trip: Trip) -> TripOut:
         planning_number=trip.planning_number,
         journey_number=trip.journey_number,
         planned=trip.planned,
+        reinforcement=trip.reinforcement,
         direction=trip.direction,
         destination=trip.destination,
         planned_start=_maybe_local(trip.planned_start),

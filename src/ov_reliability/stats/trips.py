@@ -58,6 +58,8 @@ class Trip:
     planned_start: datetime | None
     status: Status
     departures: tuple[Departure, ...]
+    # Above 0 for an extra vehicle on a journey, which isn't in the timetable (decision 150).
+    reinforcement: int = 0
 
 
 def build_trips(
@@ -121,9 +123,6 @@ def build_trips(
     for key, seen in extra:
         if seen.seen is None and not seen.events:
             continue
-        if key.reinforcement != 0:
-            # How reinforcement trips appear is decided when a line that has them is served.
-            raise ValueError(f"reinforcement trip {key} can't be shown yet")
         departures = _in_range(_extra_departures(seen, set(), names), start, end)
         overlaps = seen.seen is not None and seen.seen[0] < end and seen.seen[1] >= start
         if not departures and not overlaps:
@@ -142,6 +141,7 @@ def build_trips(
                     None,
                     "ran",
                     departures,
+                    key.reinforcement,
                 ),
             )
         )
