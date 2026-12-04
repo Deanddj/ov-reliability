@@ -13,7 +13,7 @@ from ov_reliability.stats.align import align_observations
 from ov_reliability.stats.feed import feed_gaps
 from ov_reliability.stats.gaps import Gap, gaps
 from ov_reliability.stats.trips import Observations, Trip, build_trips
-from ov_reliability.timetables.netex import TimetableFile
+from ov_reliability.timetables.netex import Line, TimetableFile
 from ov_reliability.timetables.plan import LineName, PlannedTrip, line_numbers, planned_trips
 
 
@@ -176,12 +176,12 @@ def line_trips(
 
 def served_lines(
     settings: ApiConfig, operator: str, files: Iterable[TimetableFile]
-) -> dict[tuple[str, str], dict[str, str]]:
-    """The served lines in these files: (mode, code) to planning number to line name."""
-    grouped: dict[tuple[str, str], dict[str, str]] = {}
+) -> dict[tuple[str, str], dict[str, Line]]:
+    """The served lines in these files: (mode, code) to planning number to line."""
+    grouped: dict[tuple[str, str], dict[str, Line]] = {}
     ignored = settings.ignored(operator)
     for timetable in files:
         for number, line in timetable.lines.items():
             if number not in ignored and settings.serves(operator, line.mode, line.public_code):
-                grouped.setdefault((line.mode, line.public_code), {})[number] = line.name
+                grouped.setdefault((line.mode, line.public_code), {})[number] = line
     return grouped

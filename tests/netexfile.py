@@ -10,6 +10,22 @@ SMALL = (Path(__file__).parent / "fixtures" / "netex_small.xml").read_text(encod
 NAME = "NeTEx_HTM_Rail_20261001_20261005_new.xml.gz"
 
 
+def branded(text: str, refs: dict[str, str], brandings: dict[str, str]) -> str:
+    """The fixture with a BrandingRef on some lines (by planning number) and Branding objects.
+
+    The Branding objects come after the lines, which the reader must accept.
+    """
+    for number, ref in refs.items():
+        opening = f'<Line id="NL:T:Line:{number}" version="1">'
+        assert opening in text
+        text = text.replace(opening, f'{opening}<BrandingRef ref="{ref}"/>')
+    objects = "".join(
+        f'<Branding id="{key}" version="1"><Name>{name}</Name></Branding>'
+        for key, name in brandings.items()
+    )
+    return text.replace("</lines>", f"</lines><brandings>{objects}</brandings>")
+
+
 def write_netex(
     directory: Path, text: str = SMALL, name: str = NAME, operator: str = "htm"
 ) -> Path:

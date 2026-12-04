@@ -144,6 +144,7 @@ class LineOut(_Model):
     mode: str
     code: str
     name: str
+    brand: str | None
     planning_numbers: list[str]
     realtime: bool
 

@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from netexfile import NAME, SMALL, index_line, write_netex
+from netexfile import NAME, SMALL, branded, index_line, write_netex
 
 from ov_reliability.api.app import create_app
 from ov_reliability.api.queries import StoredLineDay
@@ -161,6 +161,7 @@ def test_lines(timetables: Path) -> None:
                 "mode": "tram",
                 "code": "3",
                 "name": "Zoetermeer - Loosduinen",
+                "brand": None,
                 "planning_numbers": ["3", "53"],
                 "realtime": True,
             },
@@ -169,11 +170,21 @@ def test_lines(timetables: Path) -> None:
                 "mode": "tram",
                 "code": "4",
                 "name": "Lansingerland - Uithof",
+                "brand": None,
                 "planning_numbers": ["4"],
                 "realtime": True,
             },
         ]
     }
+
+
+def test_lines_carry_the_brand(tmp_path: Path) -> None:
+    # The brand of a line's first planning number, as its name.
+    text = branded(SMALL, {"3": "NL:T:Branding:H"}, {"NL:T:Branding:H": "Hermes"})
+    write_netex(tmp_path, text)
+    (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
+    lines = get(client(tmp_path), "/v1/lines")["lines"]
+    assert [(line["code"], line["brand"]) for line in lines] == [("3", "Hermes"), ("4", None)]
 
 
 def test_an_operator_can_be_part_of_another(timetables: Path) -> None:

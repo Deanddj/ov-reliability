@@ -6,7 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 import zlib
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -28,6 +28,7 @@ _KEPT = frozenset(
         "PublicationTimestamp",
         "ValidBetween",
         "Line",
+        "Branding",
         "Route",
         "DestinationDisplay",
         "ScheduledStopPoint",
@@ -64,6 +65,7 @@ class Line:
     public_code: str
     mode: str
     name: str
+    brand: str | None  # the name of the line's Branding, when the file gives one
 
 
 @dataclass(frozen=True)
@@ -166,6 +168,8 @@ class _Reader:
         self.published_at: datetime | None = None
         self.validity: tuple[date, date | None] | None = None
         self.lines: dict[str, tuple[str, Line]] = {}
+        self.line_brands: dict[str, str] = {}
+        self.brandings: dict[str, str] = {}
         self.routes: dict[str, tuple[str, str | None]] = {}
         self.destinations: dict[str, str | None] = {}
         self.stops: dict[str, tuple[str, str]] = {}
@@ -181,6 +185,7 @@ class _Reader:
             _N + "PublicationTimestamp": self._publication,
             _N + "ValidBetween": self._valid_between,
             _N + "Line": self._line,
+            _N + "Branding": self._branding,
             _N + "Route": self._route,
             _N + "DestinationDisplay": self._destination,
             _N + "ScheduledStopPoint": self._stop,
@@ -212,8 +217,16 @@ class _Reader:
             public_code=_child_text(element, "PublicCode"),
             mode=_child_text(element, "TransportMode"),
             name=_child_text(element, "Name"),
+            brand=None,
         )
         self.lines[_id(element)] = (number, line)
+        brand = element.find(_N + "BrandingRef")
+        if brand is not None:
+            # The Branding may come later in the file, so it is looked up in _resolve.
+            self.line_brands[_id(element)] = _ref(brand)
+
+    def _branding(self, element: ET.Element) -> None:
+        self.brandings[_id(element)] = _child_text(element, "Name")
 
     def _route(self, element: ET.Element) -> None:
         line_ref = _ref(_child(element, "LineRef"))
@@ -309,7 +322,10 @@ class _Reader:
 
     def _resolve(self, header: TimetableHeader) -> TimetableFile:
         lines: dict[str, Line] = {}
-        for number, line in self.lines.values():
+        for line_id, (number, line) in self.lines.items():
+            if line_id in self.line_brands:
+                brand = _lookup(self.brandings, self.line_brands[line_id], "branding")
+                line = replace(line, brand=brand)
             if lines.setdefault(number, line) != line:
                 raise _ContentError(f"planning number {number} has two different lines")
         profiles: dict[tuple[str, str], int] = {}

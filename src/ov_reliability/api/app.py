@@ -160,14 +160,16 @@ def create_app(
         for operator in sorted({pattern.operator for pattern in settings.lines}):
             files = _timetables(plans, settings.timetables_of(operator), today)
             grouped = served_lines(settings, operator, files)
-            for (mode, code), names in grouped.items():
-                numbers = sorted(names)
+            for (mode, code), by_number in grouped.items():
+                numbers = sorted(by_number)
+                first = by_number[numbers[0]]
                 found.append(
                     LineOut(
                         operator=operator,
                         mode=mode,
                         code=code,
-                        name=names[numbers[0]],
+                        name=first.name,
+                        brand=first.brand,
                         planning_numbers=numbers,
                         realtime=settings.realtime_for(operator, mode, code) is not None,
                     )
