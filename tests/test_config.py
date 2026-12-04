@@ -479,6 +479,7 @@ def test_api_line_operator_must_have_timetables(tmp_path: Path) -> None:
         tmp_path,
         ('lines = [\n  "htm/*/*",', 'lines = [\n  "abc/bus/1", "htm/*/*",'),
         ("no_realtime = [\n", 'no_realtime = ["abc/*/*",\n'),
+        ("[api.operators]\n", '[api.operators]\nabc = { name = "ABC", region = "Abc" }\n'),
     )
     with pytest.raises(ValueError, match=re.escape("abc/bus/1: operator not in [timetables]")):
         load_api_config(path)
@@ -493,15 +494,51 @@ def test_api_operator_part_must_have_timetables(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "operators",
     [
-        {"Uov": {"timetables": "cxx", "series": ["UBI"]}},
-        {"uov": {"timetables": "cxx", "series": []}},
-        {"uov": {"timetables": "../cxx", "series": ["UBI"]}},
-        {"uov": {"timetables": "cxx"}},
+        {"Uov": {"name": "U-OV", "region": "Utrecht", "timetables": "cxx", "series": ["UBI"]}},
+        {"uov": {"name": "U-OV", "region": "Utrecht", "timetables": "cxx", "series": []}},
+        {"uov": {"name": "U-OV", "region": "Utrecht", "timetables": "../cxx", "series": ["UBI"]}},
     ],
 )
 def test_bad_operators_are_rejected(operators: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
-        ApiConfig.model_validate(_api(operators=operators))
+        ApiConfig.model_validate(_api(operators={**_api()["operators"], **operators}))
+
+
+def test_every_served_operator_needs_a_name() -> None:
+    with pytest.raises(ValidationError, match="gvb"):
+        ApiConfig.model_validate(
+            _api(
+                lines=["htm/*/*", "gvb/*/*"],
+                no_realtime=["gvb/*/*"],
+                operators={"htm": {"name": "HTM", "region": "Den Haag"}},
+            )
+        )
+
+
+def test_operator_defaults_to_its_own_timetables() -> None:
+    api = ApiConfig.model_validate(
+        _api(
+            operators={
+                "htm": {"name": "HTM", "region": "Den Haag"},
+                "uov": {
+                    "name": "U-OV",
+                    "region": "Utrecht",
+                    "timetables": "cxx",
+                    "series": ["UBI"],
+                },
+            }
+        )
+    )
+    assert api.timetables_of("htm") == ("htm", None)
+    assert api.timetables_of("uov") == ("cxx", frozenset({"UBI"}))
+
+
+@pytest.mark.parametrize("missing", ["name", "region"])
+def test_operator_name_and_region_are_required(missing: str) -> None:
+    entry = {"name": "HTM", "region": "Den Haag"}
+    del entry[missing]
+    with pytest.raises(ValidationError, match=missing):
+        ApiConfig.model_validate(_api(operators={"htm": entry}))
 
 
 def test_api_recorder_must_be_loaded(tmp_path: Path) -> None:
