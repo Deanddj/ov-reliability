@@ -37,7 +37,7 @@ def test_repository_config_is_valid() -> None:
     assert timetables.check_minutes == 60
     assert "htm" in timetables.operators
     loader = load_loader_config(REPO_ROOT / "config.toml")
-    assert loader.data_owners == ("HTM", "GVB", "RET", "CXX")
+    assert loader.data_owners == ("HTM", "GVB", "RET", "CXX", "EBS")
     assert [archive.recorder for archive in loader.archives] == ["collector", "collector-siri"]
     api = load_api_config(REPO_ROOT / "config.toml")
     assert api.lines == (
