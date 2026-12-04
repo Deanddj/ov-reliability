@@ -109,6 +109,11 @@ def test_history_equals_trips(
         assert block["departures"]["skipped"] == sum(d["cancelled"] for d in departures)
         for percent in (10, 50, 90):
             assert block["departures"][f"p{percent}"] == nearest_rank(delays, percent)
+        (day,) = block["days"]
+        assert day["day"] == "2026-10-07"
+        assert day["trips"] == block["trips"]
+        assert day["departures"]["known"] == len(delays)
+        assert day["arrivals"] is None
     assert found["unplanned"] == 0
     assert found["meta"]["line"]["planning_numbers"] == ["3", "53"]
 
