@@ -32,6 +32,11 @@ FEEDS = {
     "uov-bus": ("uov", "bus", "7", "CXX", "U007"),
     "uov-tram": ("uov", "tram", "20", "CXX", "U020"),
     "cxx-aml": ("cxx-aml", "bus", "300", "CXX", "M300"),
+    "cxx-gooi": ("cxx-gooi", "bus", "1", "CXX", "F001"),
+    "cxx-hlm-ijm": ("cxx-hlm-ijm", "bus", "3", "CXX", "N003"),
+    "cxx-hwgo": ("cxx-hwgo", "bus", "104", "CXX", "Z104"),
+    "cxx-sre": ("cxx-sre", "bus", "2", "CXX", "L002"),
+    "cxx-zld": ("cxx-zld", "bus", "132", "CXX", "Z132"),
 }
 CHECKS = {
     "data-collector", "data-collector-siri", "days", "disk", "timetables", "website",
@@ -64,7 +69,7 @@ class Round:
         self.database_down = False
         self.conn = conn
         ensure_partitions(conn, [DAY, DAY - timedelta(days=1)])
-        for operator in ("htm", "ret", "gvb", "uov", "cxx-aml"):
+        for operator in {of for of, *_ in FEEDS.values()}:
             for back in range(1, 8):
                 write_days(conn, operator, DAY - timedelta(days=back))
         for feed in FEEDS:
