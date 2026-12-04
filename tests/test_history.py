@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -196,6 +196,21 @@ def test_directions_are_apart_and_platforms_together() -> None:
     assert [(s.name, s.departures.total) for s in merged.stops] == [("CS", 2), ("B", 2), ("C", 2)]
 
 
+def test_days_split_the_direction() -> None:
+    next_day = trip(
+        (90, 0, 0), at=datetime(2026, 10, 10, 12, 0, tzinfo=LOCAL), day=FRIDAY + timedelta(days=1)
+    )
+    found = only([next_day, trip((10, 0, 0)), trip((20, 0, 0))], from_stop="A", limits=(60,))
+    assert [d.day for d in found.days] == [FRIDAY, FRIDAY + timedelta(days=1)]
+    friday, saturday = found.days
+    assert (friday.trips.total, friday.departures.known) == (2, 2)
+    assert (friday.departures.p50, friday.departures.p90) == (10, 20)
+    assert friday.departures.counts == (2, 0)
+    assert (saturday.trips.total, saturday.departures.known) == (1, 1)
+    assert (saturday.departures.p50, saturday.departures.counts) == (90, (0, 1))
+    assert friday.arrivals is None and saturday.arrivals is None
+
+
 delays = st.none() | st.integers(-90000, 5000)
 shapes = {name: pattern(name) for name in ("ABC", "BC", "ABCA", "CBA")}
 
@@ -220,6 +235,12 @@ def day_trip(draw: st.DrawFn) -> DayTrip:
     )
 
 
+def _assert_splits(whole: Block, parts: Sequence[Block]) -> None:
+    for name in ("total", "known", "unknown", "skipped"):
+        assert sum(getattr(part, name) for part in parts) == getattr(whole, name)
+    assert tuple(map(sum, zip(*(part.counts for part in parts), strict=True))) == whole.counts
+
+
 @pytest.mark.parametrize("stops", [{}, {"from_stop": "A"}, {"from_stop": "A", "to_stop": "C"}])
 @given(
     trips=st.lists(day_trip(), max_size=12),
@@ -237,6 +258,19 @@ def test_what_must_always_hold(
             assert len(block.counts) == len(limits) + 1
             assert sum(block.counts) == block.known
             assert block.known + block.unknown + block.skipped == block.total
+        days = [d.day for d in direction.days]
+        assert days == sorted(set(days))
+        for name in ("total", "ran", "cancelled", "missing", "unknown"):
+            summed = sum(getattr(d.trips, name) for d in direction.days)
+            assert summed == getattr(direction.trips, name)
+        _assert_splits(direction.departures, [d.departures for d in direction.days])
+        if direction.arrivals is None:
+            assert all(d.arrivals is None for d in direction.days)
+        else:
+            parts = [d.arrivals for d in direction.days if d.arrivals is not None]
+            assert len(parts) == len(days)
+            _assert_splits(direction.arrivals, parts)
+            assert sum(p.from_departure for p in parts) == direction.arrivals.from_departure
     by_day = [
         part.trips.total
         for day in range(7)

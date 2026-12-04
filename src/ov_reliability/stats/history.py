@@ -3,7 +3,7 @@
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 
 from ov_reliability.stats.day import DayTrip, Pattern
@@ -55,12 +55,23 @@ class StopBlock:
 
 
 @dataclass(frozen=True)
+class DayBlock:
+    """The direction's trips, departures and arrivals of one operating day."""
+
+    day: date
+    trips: TripStatusCounts
+    departures: Block
+    arrivals: ArrivalBlock | None
+
+
+@dataclass(frozen=True)
 class DirectionHistory:
     direction: str | None
     trips: TripStatusCounts
     departures: Block
     arrivals: ArrivalBlock | None
     stops: tuple[StopBlock, ...]
+    days: tuple[DayBlock, ...]
 
 
 def history(trips: Sequence[DayTrip], filters: Filters) -> list[DirectionHistory]:
@@ -205,14 +216,13 @@ class _Tally:
         )
 
 
-def _direction(
-    direction: str | None, counted: list[tuple[DayTrip, _Route]], filters: Filters
-) -> DirectionHistory:
+def _measure(
+    counted: list[tuple[DayTrip, _Route]], filters: Filters
+) -> tuple[TripStatusCounts, Block, ArrivalBlock | None]:
+    """The counts and delays of these trips, between the wanted stops."""
     departures = _Tally()
     arrivals = _Tally()
     from_departure = 0
-    stops: dict[Visit, _Tally] = {}
-    names: dict[str, str] = {}
     for trip, route in counted:
         count = len(trip.pattern.stops)
         delays = trip.departure_delays or (None,) * count
@@ -221,9 +231,6 @@ def _direction(
             departures.add_departures(trip)
         else:
             departures.add(delays[route.board], route.board in skipped)
-        for visit, call in route.visits.items():
-            stops.setdefault(visit, _Tally()).add(delays[call.departure], call.departure in skipped)
-            names[call.key] = min(names.get(call.key, call.name), call.name)
         if route.alight is not None:
             i = route.alight
             arrival = trip.arrival_delays[i] if trip.arrival_delays else None
@@ -234,21 +241,43 @@ def _direction(
                 from_departure += 1
             arrivals.add(arrival, i in skipped)
     statuses = [trip.status for trip, _ in counted]
-    return DirectionHistory(
-        direction=direction,
-        trips=TripStatusCounts(
+    return (
+        TripStatusCounts(
             len(statuses),
             statuses.count("ran"),
             statuses.count("cancelled"),
             statuses.count("missing"),
             statuses.count("unknown"),
         ),
-        departures=departures.block(filters.limits),
-        arrivals=ArrivalBlock(**vars(arrivals.block(filters.limits)), from_departure=from_departure)
+        departures.block(filters.limits),
+        ArrivalBlock(**vars(arrivals.block(filters.limits)), from_departure=from_departure)
         if filters.to_stop is not None
         else None,
+    )
+
+
+def _direction(
+    direction: str | None, counted: list[tuple[DayTrip, _Route]], filters: Filters
+) -> DirectionHistory:
+    stops: dict[Visit, _Tally] = {}
+    names: dict[str, str] = {}
+    by_day: dict[date, list[tuple[DayTrip, _Route]]] = {}
+    for trip, route in counted:
+        by_day.setdefault(trip.operating_day, []).append((trip, route))
+        delays = trip.departure_delays or (None,) * len(trip.pattern.stops)
+        skipped = trip.skipped or ()
+        for visit, call in route.visits.items():
+            stops.setdefault(visit, _Tally()).add(delays[call.departure], call.departure in skipped)
+            names[call.key] = min(names.get(call.key, call.name), call.name)
+    trips, departures, arrivals = _measure(counted, filters)
+    return DirectionHistory(
+        direction=direction,
+        trips=trips,
+        departures=departures,
+        arrivals=arrivals,
         stops=tuple(
             StopBlock(names[visit[0]], stops[visit].block(filters.limits))
             for visit in merge_order({tuple(route.visits) for _, route in counted})
         ),
+        days=tuple(DayBlock(day, *_measure(by_day[day], filters)) for day in sorted(by_day)),
     )

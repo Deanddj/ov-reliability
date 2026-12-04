@@ -282,12 +282,20 @@ class StopBlockOut(_Model):
     departures: BlockOut
 
 
+class DayBlockOut(_Model):
+    day: date
+    trips: StatusCountsOut
+    departures: BlockOut
+    arrivals: ArrivalBlockOut | None
+
+
 class DirectionHistoryOut(_Model):
     direction: str | None
     trips: StatusCountsOut
     departures: BlockOut
     arrivals: ArrivalBlockOut | None
     stops: list[StopBlockOut]
+    days: list[DayBlockOut] = Field(description="The same trips, split by operating day")
 
 
 class HistoryResponse(_Model):

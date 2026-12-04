@@ -218,6 +218,39 @@
         "title": "BusiestResponse",
         "type": "object"
       },
+      "DayBlockOut": {
+        "properties": {
+          "arrivals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrivalBlockOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "departures": {
+            "$ref": "#/components/schemas/BlockOut"
+          },
+          "trips": {
+            "$ref": "#/components/schemas/StatusCountsOut"
+          }
+        },
+        "required": [
+          "day",
+          "trips",
+          "departures",
+          "arrivals"
+        ],
+        "title": "DayBlockOut",
+        "type": "object"
+      },
       "DepartureCountsOut": {
         "properties": {
           "cancelled": {
@@ -372,6 +405,14 @@
               }
             ]
           },
+          "days": {
+            "description": "The same trips, split by operating day",
+            "items": {
+              "$ref": "#/components/schemas/DayBlockOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
           "departures": {
             "$ref": "#/components/schemas/BlockOut"
           },
@@ -402,7 +443,8 @@
           "trips",
           "departures",
           "arrivals",
-          "stops"
+          "stops",
+          "days"
         ],
         "title": "DirectionHistoryOut",
         "type": "object"
