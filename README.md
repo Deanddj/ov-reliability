@@ -79,12 +79,18 @@ none. A departure is `cancelled` when its stop was skipped or its whole trip was
   "trips": {"total": 300, "ran": 300, "cancelled": 0, "missing": 0, "unknown": 0},
   "departures": {"total": 300, "known": 296, "unknown": 0, "skipped": 4,
                  "p10": -22, "p50": 26, "p90": 101, "counts": [0, 215, 70, 9, 2]},
-  "arrivals": null
+  "arrivals": null,
+  "days": [
+    {"day": "2026-11-02", "trips": {...}, "departures": {...}, "arrivals": null},
+    ...
+  ]
 }
 ```
 
 On four weeks of weekday mornings every tram came. 215 of the 296 departures with a known delay
-were within a minute of the plan and 2 more than five minutes late.
+were within a minute of the plan and 2 more than five minutes late. `days` splits the same
+counts per operating day. `meta.line.limitations`, on every line endpoint, names why a line's data
+is known to be weak (`event_service`, `unreliable_vehicles`); it is empty for most lines.
 
 | Parameter | Meaning |
 |---|---|
