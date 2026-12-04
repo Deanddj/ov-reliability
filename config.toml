@@ -109,6 +109,10 @@ name = "cxx-aml"
 lines = ["cxx-aml/*/*"]
 
 [[monitor.feeds]]
+name = "cxx-anf"
+lines = ["cxx-anf/*/*"]
+
+[[monitor.feeds]]
 name = "cxx-gooi"
 lines = ["cxx-gooi/*/*"]
 
@@ -119,6 +123,10 @@ lines = ["cxx-hlm-ijm/*/*"]
 [[monitor.feeds]]
 name = "cxx-hwgo"
 lines = ["cxx-hwgo/*/*"]
+
+[[monitor.feeds]]
+name = "cxx-nhn"
+lines = ["cxx-nhn/*/*"]
 
 [[monitor.feeds]]
 name = "cxx-sre"
@@ -140,25 +148,36 @@ busiest_lines = 10
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
-  "cxx-aml/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-sre/*/*", "cxx-zld/*/*",
+  "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-nhn/*/*",
+  "cxx-sre/*/*", "cxx-zld/*/*",
 ]
 # Lines with no real-time data anywhere: their trips are "unknown", never "missing".
 # GVB 461, 463 and 464 are the free Gelderlandplein buses, which publish nothing. RET's
 # neighbourhood buses (547, 567, 569, 612), shuttle 701 and its small suburban lines publish
 # nothing either. Connexxion AML 149 and 164 are not monitored in the timetable and publish nothing.
 # Connexxion Haarlem-IJmond 4 and 9 are monitored in the timetable but published nothing in 60 days.
+# Transdev ANF and Connexxion NHN lines here report only part of their trips: the same journeys go
+# unreported every day, run by buses that never report or by another operator (ANF 383's Venlo
+# trips are Arriva's 25383), so an unreported trip is unknown rather than missing (decision 154).
 no_realtime = [
   "gvb/bus/461", "gvb/bus/463", "gvb/bus/464",
   "ret/bus/52", "ret/bus/547", "ret/bus/567", "ret/bus/569", "ret/bus/602", "ret/bus/603",
   "ret/bus/606", "ret/bus/607", "ret/bus/608", "ret/bus/609", "ret/bus/610", "ret/bus/612",
   "ret/bus/701",
   "cxx-aml/bus/149", "cxx-aml/bus/164", "cxx-hlm-ijm/bus/4", "cxx-hlm-ijm/bus/9",
+  "cxx-anf/bus/4", "cxx-anf/bus/27", "cxx-anf/bus/29", "cxx-anf/bus/42", "cxx-anf/bus/46",
+  "cxx-anf/bus/58", "cxx-anf/bus/83", "cxx-anf/bus/85", "cxx-anf/bus/106", "cxx-anf/bus/383",
+  "cxx-anf/bus/410", "cxx-anf/bus/601", "cxx-anf/bus/605", "cxx-anf/bus/607", "cxx-anf/bus/627",
+  "cxx-nhn/bus/33", "cxx-nhn/bus/123", "cxx-nhn/bus/138", "cxx-nhn/bus/141", "cxx-nhn/bus/142",
+  "cxx-nhn/bus/143", "cxx-nhn/bus/153", "cxx-nhn/bus/162", "cxx-nhn/bus/164", "cxx-nhn/bus/408",
+  "cxx-nhn/bus/612", "cxx-nhn/bus/650",
 ]
 # Planning numbers in the timetable that are not a service riders see. HTM plans these every
 # day but never runs them; 98 and 99 are test lines. HTM 53 (tram 3, Arnold Spoelplein - Laan
 # van NOI) ran on 19-23 October only and has been planned daily without running since 9 November.
 # U-flex, AML Flex and Gooi OV-op-Maat (public code OVoM), IJmuiden's cruise bus 885 and HWGO's
-# small 5xx lines and Flex areas are on demand: their journeys in the timetable are bookable time
+# small 5xx lines and Flex areas, ANF's on-demand halves (VA) and NHN's Texelhopper and
+# OV-op-Maat are on demand: their journeys in the timetable are bookable time
 # slots, not trips.
 ignore_planning_numbers = [
   "htm/53", "htm/54", "htm/67", "htm/68", "htm/75", "htm/89", "htm/90", "htm/97", "htm/98", "htm/99",
@@ -171,6 +190,9 @@ ignore_planning_numbers = [
   "cxx-hwgo/Z532", "cxx-hwgo/Z533", "cxx-hwgo/Z538", "cxx-hwgo/Z539",
   "cxx-hwgo/Z571", "cxx-hwgo/Z572", "cxx-hwgo/Z573", "cxx-hwgo/Z574", "cxx-hwgo/Z575",
   "cxx-hwgo/Z576", "cxx-hwgo/Z577", "cxx-hwgo/Z578", "cxx-hwgo/Z579",
+  "cxx-anf/A960", "cxx-anf/A966", "cxx-anf/A967", "cxx-anf/E905", "cxx-anf/E911",
+  "cxx-anf/X961", "cxx-anf/X963", "cxx-anf/X968", "cxx-anf/X969",
+  "cxx-nhn/H928", "cxx-nhn/H964", "cxx-nhn/H967",
 ]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
@@ -192,9 +214,11 @@ htm = { name = "HTM", region = "Den Haag" }
 ret = { name = "RET", region = "Rotterdam" }
 uov = { name = "U-OV", region = "Utrecht", timetables = "cxx", series = ["UBI"] }
 cxx-aml = { name = "Connexxion", region = "Amstelland-Meerlanden", timetables = "cxx", series = ["AML"] }
+cxx-anf = { name = "Transdev", region = "Arnhem-Nijmegen-FoodValley", timetables = "cxx", series = ["ANF"] }
 cxx-gooi = { name = "Transdev", region = "Gooi en Vechtstreek", timetables = "cxx", series = ["GOOI"] }
 cxx-hlm-ijm = { name = "Connexxion", region = "Haarlem-IJmond", timetables = "cxx", series = ["HLM-IJM"] }
 cxx-hwgo = { name = "Transdev", region = "Hoeksche Waard en Goeree-Overflakkee", timetables = "cxx", series = ["HWGO"] }
+cxx-nhn = { name = "Connexxion", region = "Noord-Holland Noord", timetables = "cxx", series = ["NHN"] }
 cxx-sre = { name = "Transdev", region = "Zuidoost-Brabant", timetables = "cxx", series = ["SRE"] }
 cxx-zld = { name = "Connexxion", region = "Zeeland", timetables = "cxx", series = ["ZLD"] }
 
@@ -211,8 +235,8 @@ topics = ["/GVB/KV6posinfo", "/GVB/KV17cvlinfo"]
 
 [[api.realtime]]
 lines = [
-  "uov/bus/*", "cxx-aml/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-sre/*/*",
-  "cxx-zld/*/*",
+  "uov/bus/*", "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*",
+  "cxx-nhn/*/*", "cxx-sre/*/*", "cxx-zld/*/*",
 ]
 recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]

@@ -32,9 +32,11 @@ FEEDS = {
     "uov-bus": ("uov", "bus", "7", "CXX", "U007"),
     "uov-tram": ("uov", "tram", "20", "CXX", "U020"),
     "cxx-aml": ("cxx-aml", "bus", "300", "CXX", "M300"),
+    "cxx-anf": ("cxx-anf", "bus", "1", "CXX", "A001"),
     "cxx-gooi": ("cxx-gooi", "bus", "1", "CXX", "F001"),
     "cxx-hlm-ijm": ("cxx-hlm-ijm", "bus", "3", "CXX", "N003"),
     "cxx-hwgo": ("cxx-hwgo", "bus", "104", "CXX", "Z104"),
+    "cxx-nhn": ("cxx-nhn", "bus", "3", "CXX", "H003"),
     "cxx-sre": ("cxx-sre", "bus", "2", "CXX", "L002"),
     "cxx-zld": ("cxx-zld", "bus", "132", "CXX", "Z132"),
 }
