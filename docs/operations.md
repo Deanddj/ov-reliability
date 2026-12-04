@@ -201,14 +201,14 @@ the ones whose sections changed.
 | `[api] lines` | the lines served, as `operator/mode/code` with `*` for any mode or code | `api`, `days`, `monitor` |
 | `[[api.realtime]]` | which recorder and topics carry the real-time data of which lines; `match_by_time` when journey numbers can't be trusted | `api`, `days`, `monitor` |
 | `[api] no_realtime` | served lines that report nothing, so their trips are `unknown` | `api`, `days` |
-| `[api.operators]` | an API operator that is only some NeTEx series (`timetables`, `series`) of a timetable operator | `api`, `days` |
+| `[api.operators]` | every served operator's company `name` and `region`, shown on the website; for an operator that is only some NeTEx series of a timetable operator, also `timetables` and `series` | `api`, `days` |
 | `[api] ignore_planning_numbers` | planning numbers in the timetable that are not a service riders see | `api`, `days` |
 | `[[api.limitations]]` | lines whose data is known to be weak | `api` |
 | `[[monitor.feeds]]` | the lines watched together for a frozen feed | `monitor` |
 
 The services refuse to start on a configuration that doesn't add up: a served line without a
-real-time source or a `no_realtime` entry (or with both), overlapping real-time entries, an
-operator whose timetables aren't archived, a limitation on a line that isn't served, or a served
+real-time source or a `no_realtime` entry (or with both), overlapping real-time entries, a
+served operator without an `[api.operators]` entry, an operator whose timetables aren't archived, a limitation on a line that isn't served, or a served
 line that isn't in exactly one feed.
 
 ### Adding an operator or region
@@ -217,8 +217,8 @@ line that isn't in exactly one feed.
    and `[monitoring] watched_topics` and restart `collector`; nothing from before that is
    recorded.
 2. Add it to `[timetables] operators` and `[loader] data_owners` when it isn't there.
-3. Add its lines to `[api] lines`, with an `[[api.realtime]]` entry or `no_realtime`, and where
-   needed `[api.operators]` and `ignore_planning_numbers`.
+3. Add an `[api.operators]` entry with its `name` and `region`. Add its lines to `[api] lines`,
+   with an `[[api.realtime]]` entry or `no_realtime`, and where needed `ignore_planning_numbers`.
 4. Add a `[[monitor.feeds]]` entry, and create the check `feed-<name>` at healthchecks.io before
    `monitor` restarts.
 5. `docker compose restart timetables loader api days monitor`.
