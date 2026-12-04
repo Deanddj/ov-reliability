@@ -1,20 +1,21 @@
-"""Entry point: python -m ov_reliability.loader [replay]."""
+"""Entry point: python -m ov_reliability.loader [replay [--owner DATA_OWNER]]."""
 
 import logging
 import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date, datetime, timedelta
 from importlib.metadata import version
 
 import psycopg
 
-from ov_reliability.collector.archive import CorruptArchiveError, list_archive
+from ov_reliability.collector.archive import CorruptArchiveError, list_archive, read_archive
+from ov_reliability.collector.records import Record
 from ov_reliability.config import LoaderConfig, load_loader_config
 from ov_reliability.kv6.parse import LOCAL
-from ov_reliability.loader.batch import build_batch, window_start
+from ov_reliability.loader.batch import Batch, build_batch, window_start
 from ov_reliability.loader.follow import Follower
 from ov_reliability.loader.partitions import drop_partitions, try_lock
 from ov_reliability.loader.store import (
@@ -23,6 +24,7 @@ from ov_reliability.loader.store import (
     read_progress,
     reset_for_replay,
     write_batch,
+    write_rows,
 )
 from ov_reliability.runtime import (
     EXIT_BAD_CONFIG,
@@ -36,19 +38,25 @@ log = logging.getLogger("ov_reliability.loader")
 
 EXIT_FATAL = 1
 HOUR = timedelta(hours=1)
+REPLAY_CHUNK = 20_000
 
 
 def main(argv: list[str] | None = None) -> int:
     setup_logging()
     args = sys.argv[1:] if argv is None else argv
-    if args not in ([], ["replay"]):
-        log.error("Usage: python -m ov_reliability.loader [replay]")
+    owner = args[2] if len(args) == 3 and args[:2] == ["replay", "--owner"] else None
+    if owner is None and args not in ([], ["replay"]):
+        log.error("Usage: python -m ov_reliability.loader [replay [--owner DATA_OWNER]]")
         return EXIT_BAD_CONFIG
     path = config_path()
     try:
         settings = load_loader_config(path)
     except (OSError, ValueError) as exc:
         log.error("Cannot use configuration %s: %s", path, exc)
+        return EXIT_BAD_CONFIG
+    if owner is not None and owner not in settings.data_owners:
+        # Without the live loader storing it too, the replay would end in a gap.
+        log.error("%s is not in [loader] data_owners; add it and restart the loader first", owner)
         return EXIT_BAD_CONFIG
     for archive in settings.archives:
         if not archive.directory.is_dir():
@@ -60,6 +68,14 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_BAD_CONFIG
 
     with psycopg.connect(url, autocommit=True) as conn:
+        if owner is not None:
+            # Runs next to the loader, without its lock: it stores only rows that storing again
+            # leaves unchanged (decision 157).
+            try:
+                return replay_owner(conn, settings, owner, utc_now().astimezone(LOCAL).date())
+            except CorruptArchiveError as exc:
+                log.error("Archive file is damaged: %s", exc)
+                return EXIT_FATAL
         if not try_lock(conn):
             log.error("Another loader or a replay is using the database; stop it first")
             return EXIT_FATAL
@@ -95,6 +111,61 @@ def replay(conn: psycopg.Connection, settings: LoaderConfig) -> int:
         "Emptied %d partitions from %s on; start the loader to rebuild them", len(emptied), floor
     )
     return 0
+
+
+def replay_owner(conn: psycopg.Connection, settings: LoaderConfig, owner: str, today: date) -> int:
+    """Store one data owner's rows from every archive file, leaving all else as it is."""
+    for archive in settings.archives:
+        files = list_archive(archive.directory)
+        if not files:
+            log.error("Archive %s has no files to replay", archive.directory)
+            return EXIT_FATAL
+        # The oldest file starts mid-day, so only the days after it can be loaded completely.
+        floor = files[0].hour.date() + timedelta(days=1)
+        count: Counter[str] = Counter()
+        log.info(
+            "Replaying %s from %s, %d files, days from %s",
+            owner,
+            archive.recorder,
+            len(files),
+            floor,
+        )
+        for file in files:
+            for chunk in _chunks(read_archive(file.path), REPLAY_CHUNK):
+                batch = build_batch(chunk, [owner], today, settings.window_days, floor)
+                write_rows(conn, batch)
+                _count(count, chunk, batch)
+        # Bad messages are only counted: the loader stored those it saw itself.
+        log.info(
+            "Replayed %s from %s: %d records, %d stop events, %d mutations, %d bad messages",
+            owner,
+            archive.recorder,
+            count["records"],
+            count["events"],
+            count["mutations"],
+            count["bad"],
+        )
+    return 0
+
+
+def _chunks(records: Iterable[Record], size: int) -> Iterator[list[Record]]:
+    chunk: list[Record] = []
+    for record in records:
+        chunk.append(record)
+        if len(chunk) == size:
+            yield chunk
+            chunk = []
+    if chunk:
+        yield chunk
+
+
+def _count(count: Counter[str], records: list[Record], batch: Batch) -> None:
+    count.update(
+        records=len(records),
+        events=len(batch.events),
+        mutations=len(batch.mutations),
+        bad=len(batch.bad),
+    )
 
 
 def run(
@@ -138,12 +209,7 @@ def run(
                 write_batch(conn, recorder, batch, position, data_until)
                 busy = busy or bool(found)
                 until[recorder] = data_until or until[recorder]
-                counts[recorder].update(
-                    records=len(found),
-                    events=len(batch.events),
-                    mutations=len(batch.mutations),
-                    bad=len(batch.bad),
-                )
+                _count(counts[recorder], found, batch)
             now = clock()
             if last_drop is None or now - last_drop >= HOUR:
                 with conn.transaction():
