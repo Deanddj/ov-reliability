@@ -710,6 +710,14 @@
             "title": "Code",
             "type": "string"
           },
+          "limitations": {
+            "description": "Why this line's data is known to be weak",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
           "mode": {
             "title": "Mode",
             "type": "string"
@@ -735,7 +743,8 @@
           "mode",
           "code",
           "planning_numbers",
-          "realtime"
+          "realtime",
+          "limitations"
         ],
         "title": "MetaLine",
         "type": "object"
@@ -783,6 +792,13 @@
         ],
         "title": "PercentilesOut",
         "type": "object"
+      },
+      "Reason": {
+        "enum": [
+          "event_service",
+          "unreliable_vehicles"
+        ],
+        "type": "string"
       },
       "Status": {
         "enum": [

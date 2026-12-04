@@ -113,6 +113,16 @@ def test_history_equals_trips(
     assert found["meta"]["line"]["planning_numbers"] == ["3", "53"]
 
 
+def test_history_names_a_lines_known_limitations(
+    database: psycopg.Connection, tmp_path: Path
+) -> None:
+    write(database, stored(1))
+    limitation = {"reason": "event_service", "lines": ["htm/tram/3"]}
+    for changes, expected in (({"limitations": [limitation]}, ["event_service"]), ({}, [])):
+        body = get(client_for(database, tmp_path, **changes), TRAM3)
+        assert body["meta"]["line"]["limitations"] == expected
+
+
 def test_default_days_and_missing_ones(api: TestClient, database: psycopg.Connection) -> None:
     gap = Gap("collector", None, local(7, 8, 0), local(7, 8, 20), "stopped")
     write(database, stored(1), gaps=(gap,))

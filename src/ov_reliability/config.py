@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import dataclass
 from datetime import datetime, time
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -219,6 +219,17 @@ class OperatorSource(_Section):
     series: tuple[str, ...] = Field(min_length=1)
 
 
+# A fixed set: the website words each code, so a new one needs a change there too.
+type Reason = Literal["event_service", "unreliable_vehicles"]
+
+
+class Limitation(_Section):
+    """Lines whose data is known to be weak, and why."""
+
+    reason: Reason
+    lines: LinePatterns = Field(min_length=1)
+
+
 class ApiConfig(_Section):
     default_range_minutes: int = Field(ge=1)
     max_range_days: int = Field(ge=1)
@@ -231,6 +242,7 @@ class ApiConfig(_Section):
     ignore_planning_numbers: tuple[tuple[str, str], ...]
     realtime: tuple[RealtimeSource, ...]
     operators: dict[str, OperatorSource] = {}
+    limitations: tuple[Limitation, ...] = ()
 
     @field_validator("operators")
     @classmethod
@@ -269,6 +281,23 @@ class ApiConfig(_Section):
             if live and dead:
                 raise ValueError(f"line {line} is in an [[api.realtime]] entry and in no_realtime")
         return self
+
+    @model_validator(mode="after")
+    def _check_limitations(self) -> Self:
+        for limitation in self.limitations:
+            for pattern in limitation.lines:
+                if not any(served.covers(pattern) for served in self.lines):
+                    raise ValueError(f"limitation line {pattern} is not served")
+        return self
+
+    def limitations_for(self, operator: str, mode: str, code: str) -> list[Reason]:
+        return sorted(
+            {
+                limitation.reason
+                for limitation in self.limitations
+                if any(pattern.matches(operator, mode, code) for pattern in limitation.lines)
+            }
+        )
 
     def serves(self, operator: str, mode: str, code: str) -> bool:
         return any(pattern.matches(operator, mode, code) for pattern in self.lines)

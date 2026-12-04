@@ -204,6 +204,13 @@ def test_lines_leave_out_ignored_planning_numbers(timetables: Path) -> None:
     assert body["lines"][0]["planning_numbers"] == ["3"]
 
 
+def test_a_line_names_its_known_limitations(timetables: Path) -> None:
+    limited = client(timetables, limitations=[{"reason": "event_service", "lines": ["htm/tram/3"]}])
+    for endpoint in ("trips", "summary"):
+        body = get(limited, f"/v1/lines/htm/tram/3/{endpoint}")
+        assert body["meta"]["line"]["limitations"] == ["event_service"]
+
+
 def test_trips_in_the_default_range(timetables: Path) -> None:
     store = FakeStore(
         observed={
@@ -231,6 +238,7 @@ def test_trips_in_the_default_range(timetables: Path) -> None:
         "code": "3",
         "planning_numbers": ["3", "53"],
         "realtime": True,
+        "limitations": [],
     }
     assert (meta["from"], meta["to"], meta["generated_at"]) == (
         "2026-10-07T06:00:00+02:00",

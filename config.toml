@@ -137,6 +137,15 @@ ignore_planning_numbers = [
   "uov/U958", "uov/U959", "uov/U978",
 ]
 
+# Lines whose data we know to be weak. The reason is a fixed code the website words.
+[[api.limitations]]
+reason = "event_service"
+lines = ["ret/tram/12"]
+
+[[api.limitations]]
+reason = "unreliable_vehicles"
+lines = ["gvb/tram/5"]
+
 # Operators that are part of a timetable operator. U-OV is Connexxion's Utrecht concession, the
 # NeTEx series UBI; Connexxion's other regions use the same public codes.
 [api.operators]
