@@ -1,11 +1,13 @@
 import copy
 import json
+import logging
 import re
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from time import monotonic, sleep
 from typing import Any
 
 import pytest
@@ -230,6 +232,44 @@ def test_lines_are_kept_until_the_day_or_the_index_changes(
         index.write(index_line(f"htm/{NAME}"))
     get(test_client, "/v1/lines")
     assert calls == ["htm", "htm", "htm"]
+
+
+def wait_for(condition: Callable[[], bool]) -> None:
+    deadline = monotonic() + 5
+    while not condition():
+        assert monotonic() < deadline, "timed out"
+        sleep(0.01)
+
+
+def test_lines_are_built_at_startup_and_after_a_new_file(
+    timetables: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls: list[str] = []
+    original = line_stats.served_lines
+
+    def counting(settings: ApiConfig, operator: str, *args: Any) -> Any:
+        calls.append(operator)
+        return original(settings, operator, *args)
+
+    monkeypatch.setattr("ov_reliability.api.app.served_lines", counting)
+    monkeypatch.setattr("ov_reliability.api.app.WARM_EVERY", timedelta(milliseconds=10))
+    caplog.set_level(logging.INFO, "ov_reliability.api")
+    with TestClient(make_app(timetables)) as test_client:
+        wait_for(lambda: calls == ["htm"])
+        get(test_client, "/v1/lines")
+        assert calls == ["htm"]
+        with (timetables / "index.jsonl").open("a") as index:
+            index.write(index_line(f"htm/{NAME}"))
+        wait_for(lambda: calls == ["htm", "htm"])
+    assert "Timetables of 2026-10-07 ready in" in caplog.text
+
+
+def test_warm_up_outlives_a_missing_timetable(
+    timetables: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    later = datetime(2026, 12, 7, 8, 0, tzinfo=LOCAL)
+    with TestClient(make_app(timetables, now=later)):
+        wait_for(lambda: "Cannot read the timetables of 2026-12-07" in caplog.text)
 
 
 def test_lines_leave_out_ignored_planning_numbers(timetables: Path) -> None:

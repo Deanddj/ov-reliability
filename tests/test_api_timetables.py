@@ -1,5 +1,7 @@
 from datetime import date
 from pathlib import Path
+from threading import Event, Thread
+from time import sleep
 
 import pytest
 from netexfile import NAME, SMALL, index_line, write_netex
@@ -38,6 +40,30 @@ def test_a_file_is_parsed_once(tmp_path: Path, reads: list[str]) -> None:
     assert [f.header.file_name for f in first] == [NAME]
     assert second == first
     assert reads == [NAME]
+
+
+def test_a_file_asked_for_while_parsing_is_parsed_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found: list[str] = []
+    started = Event()
+
+    def slow(path: Path) -> TimetableFile:
+        found.append(path.name)
+        started.set()
+        sleep(0.2)
+        return read_timetable(path)
+
+    monkeypatch.setattr(timetables, "read_timetable", slow)
+    write_netex(tmp_path)
+    (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
+    cache = PlanCache(tmp_path)
+    first = Thread(target=cache.timetables, args=("htm", SUNDAY))
+    first.start()
+    started.wait()
+    cache.timetables("htm", SUNDAY)
+    first.join()
+    assert found == [NAME]
 
 
 def test_least_recently_used_file_is_dropped(tmp_path: Path, reads: list[str]) -> None:
