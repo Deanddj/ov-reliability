@@ -316,22 +316,19 @@ def create_app(
     def _busiest(
         store: ApiStore, first: date, last: date, limits: tuple[int, ...]
     ) -> BusiestResponse:
-        ranked: dict[str, list[tuple[int, str, str]]] = {}
+        ranked: list[tuple[int, str, str, str]] = []
         for operator, mode, code, ran in store.ran_counts(first, last):
             line = (operator, mode, code)
             if settings.serves(*line) and settings.realtime_for(*line) is not None:
-                ranked.setdefault(operator, []).append((ran, mode, code))
+                ranked.append((ran, operator, mode, code))
+        ranked.sort(key=lambda line: (-line[0], line[1], line[2], _code_order(line[3])))
         lines: list[BusiestLineOut] = []
-        for operator, found in sorted(ranked.items()):
-            found.sort(key=lambda line: (-line[0], line[1], _code_order(line[2])))
-            for ran, mode, code in found[: settings.busiest_per_operator]:
-                trips = store.day_trips(operator, mode, code, first, last)
-                block = BlockOut.model_validate(asdict(departures_block(trips, limits)))
-                lines.append(
-                    BusiestLineOut(
-                        operator=operator, mode=mode, code=code, trips=ran, departures=block
-                    )
-                )
+        for ran, operator, mode, code in ranked[: settings.busiest_lines]:
+            trips = store.day_trips(operator, mode, code, first, last)
+            block = BlockOut.model_validate(asdict(departures_block(trips, limits)))
+            lines.append(
+                BusiestLineOut(operator=operator, mode=mode, code=code, trips=ran, departures=block)
+            )
         return BusiestResponse(from_day=first, to_day=last, limits=list(limits), lines=lines)
 
     @app.get("/v1/stops")
