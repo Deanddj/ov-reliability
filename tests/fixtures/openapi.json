@@ -791,6 +791,45 @@
         "title": "MetaLine",
         "type": "object"
       },
+      "OperatorOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator",
+          "name",
+          "region"
+        ],
+        "title": "OperatorOut",
+        "type": "object"
+      },
+      "OperatorsResponse": {
+        "properties": {
+          "operators": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorOut"
+            },
+            "title": "Operators",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operators"
+        ],
+        "title": "OperatorsResponse",
+        "type": "object"
+      },
       "PercentilesOut": {
         "properties": {
           "p10": {
@@ -1658,6 +1697,24 @@
           }
         },
         "summary": "Trips"
+      }
+    },
+    "/v1/operators": {
+      "get": {
+        "operationId": "operators_v1_operators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Operators"
       }
     },
     "/v1/stops": {
