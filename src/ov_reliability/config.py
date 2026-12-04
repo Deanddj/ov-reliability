@@ -213,10 +213,15 @@ class RealtimeSource(_Section):
 
 
 class OperatorSource(_Section):
-    """An API operator that is part of a timetable operator: some of its NeTEx series."""
+    """An API operator: its display name, and which timetables it is read from.
 
-    timetables: str = Field(pattern=OPERATOR.pattern)
-    series: tuple[str, ...] = Field(min_length=1)
+    Without `timetables` it is read from its own code's; without `series`, from all of them.
+    """
+
+    name: str = Field(min_length=1)
+    region: str = Field(min_length=1)
+    timetables: str | None = Field(default=None, pattern=OPERATOR.pattern)
+    series: tuple[str, ...] | None = Field(default=None, min_length=1)
 
 
 # A fixed set: the website words each code, so a new one needs a change there too.
@@ -241,7 +246,7 @@ class ApiConfig(_Section):
     # Kept as "operator/planning number" pairs (decision 069).
     ignore_planning_numbers: tuple[tuple[str, str], ...]
     realtime: tuple[RealtimeSource, ...]
-    operators: dict[str, OperatorSource] = {}
+    operators: dict[str, OperatorSource]
     limitations: tuple[Limitation, ...] = ()
 
     @field_validator("operators")
@@ -283,6 +288,13 @@ class ApiConfig(_Section):
         return self
 
     @model_validator(mode="after")
+    def _check_operator_names(self) -> Self:
+        unnamed = sorted({line.operator for line in self.lines} - self.operators.keys())
+        if unnamed:
+            raise ValueError(f"served operators without an [api.operators] entry: {unnamed}")
+        return self
+
+    @model_validator(mode="after")
     def _check_limitations(self) -> Self:
         for limitation in self.limitations:
             for pattern in limitation.lines:
@@ -314,10 +326,9 @@ class ApiConfig(_Section):
 
     def timetables_of(self, operator: str) -> tuple[str, frozenset[str] | None]:
         """The timetable operator an API operator is read from, and which series (None: all)."""
-        source = self.operators.get(operator)
-        if source is None:
-            return operator, None
-        return source.timetables, frozenset(source.series)
+        source = self.operators[operator]
+        series = None if source.series is None else frozenset(source.series)
+        return source.timetables or operator, series
 
     def ignored(self, operator: str) -> set[str]:
         return {number for owner, number in self.ignore_planning_numbers if owner == operator}

@@ -57,6 +57,17 @@ def config_data(archive_dir: Path, timetables_dir: Path | None = None) -> dict[s
             "lines": ["htm/tram/3"],
             "no_realtime": ["gvb/ferry/*"],
             "ignore_planning_numbers": ["htm/54"],
+            "operators": {
+                "gvb": {"name": "GVB", "region": "Amsterdam"},
+                "htm": {"name": "HTM", "region": "Den Haag"},
+                "ret": {"name": "RET", "region": "Rotterdam"},
+                "uov": {
+                    "name": "U-OV",
+                    "region": "Utrecht",
+                    "timetables": "cxx",
+                    "series": ["UBI"],
+                },
+            },
             "realtime": [
                 {
                     "lines": ["htm/*/*"],

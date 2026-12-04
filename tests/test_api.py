@@ -187,7 +187,9 @@ def test_an_operator_can_be_part_of_another(timetables: Path) -> None:
         timetables,
         store,
         lines=["haag/tram/3"],
-        operators={"haag": {"timetables": "htm", "series": ["Rail"]}},
+        operators={
+            "haag": {"name": "HTM", "region": "Den Haag", "timetables": "htm", "series": ["Rail"]}
+        },
         ignore_planning_numbers=["haag/53"],
         realtime=[{"lines": ["haag/*/*"], "recorder": "collector", "topics": ["/RIG/"]}],
     )

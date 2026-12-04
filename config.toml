@@ -146,10 +146,15 @@ lines = ["ret/tram/12"]
 reason = "unreliable_vehicles"
 lines = ["gvb/tram/5"]
 
-# Operators that are part of a timetable operator. U-OV is Connexxion's Utrecht concession, the
-# NeTEx series UBI; Connexxion's other regions use the same public codes.
+# Every served operator: the company name and region the website shows, and which timetables it
+# is read from (its own code's unless `timetables` is given; all series unless `series` is).
+# U-OV is Connexxion's Utrecht concession, the NeTEx series UBI; Connexxion's other regions use
+# the same public codes.
 [api.operators]
-uov = { timetables = "cxx", series = ["UBI"] }
+gvb = { name = "GVB", region = "Amsterdam" }
+htm = { name = "HTM", region = "Den Haag" }
+ret = { name = "RET", region = "Rotterdam" }
+uov = { name = "U-OV", region = "Utrecht", timetables = "cxx", series = ["UBI"] }
 
 # Which recorder and topics carry the real-time data of which lines.
 [[api.realtime]]
