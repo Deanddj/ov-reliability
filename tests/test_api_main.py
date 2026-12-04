@@ -12,7 +12,8 @@ from ov_reliability.runtime import EXIT_BAD_CONFIG
 REPO_CONFIG = (Path(__file__).parents[1] / "config.toml").read_text(encoding="utf-8")
 SERVED = """lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
-  "cxx-aml/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-sre/*/*", "cxx-zld/*/*",
+  "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-nhn/*/*",
+  "cxx-sre/*/*", "cxx-zld/*/*",
 ]"""
 
 

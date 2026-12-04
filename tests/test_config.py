@@ -49,9 +49,11 @@ def test_repository_config_is_valid() -> None:
         LinePattern("uov", "bus", "*"),
         LinePattern("uov", "tram", "*"),
         LinePattern("cxx-aml", "*", "*"),
+        LinePattern("cxx-anf", "*", "*"),
         LinePattern("cxx-gooi", "*", "*"),
         LinePattern("cxx-hlm-ijm", "*", "*"),
         LinePattern("cxx-hwgo", "*", "*"),
+        LinePattern("cxx-nhn", "*", "*"),
         LinePattern("cxx-sre", "*", "*"),
         LinePattern("cxx-zld", "*", "*"),
     )
@@ -68,6 +70,10 @@ def test_repository_config_is_valid() -> None:
     assert api.realtime_for("cxx-hlm-ijm", "bus", "4") is None
     assert api.timetables_of("cxx-zld") == ("cxx", frozenset({"ZLD"}))
     assert api.ignored("cxx-gooi") == {"F506"}
+    # Decision 154: Arriva runs part of ANF 383 unreported; Texelhopper is on demand.
+    assert api.realtime_for("cxx-anf", "bus", "383") is None
+    assert api.realtime_for("cxx-anf", "bus", "1") is not None
+    assert "H928" in api.ignored("cxx-nhn")
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
     assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
@@ -104,9 +110,11 @@ def test_monitor_section() -> None:
         ("uov-bus", "collector"),
         ("uov-tram", "collector"),
         ("cxx-aml", "collector"),
+        ("cxx-anf", "collector"),
         ("cxx-gooi", "collector"),
         ("cxx-hlm-ijm", "collector"),
         ("cxx-hwgo", "collector"),
+        ("cxx-nhn", "collector"),
         ("cxx-sre", "collector"),
         ("cxx-zld", "collector"),
     ]
