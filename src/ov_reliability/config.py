@@ -467,6 +467,7 @@ class MonitorConfig(_Section):
     timetables_hours: int = Field(ge=1)
     min_free_gb: float = Field(ge=0)
     website: tuple[str, ...] = Field(min_length=1)
+    lines_url: str = Field(pattern=r"^https?://")
     data: tuple[MonitorSource, ...] = Field(min_length=1)
     feeds: tuple[MonitorFeed, ...] = Field(min_length=1)
 

@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from collections.abc import Iterator
@@ -70,6 +71,7 @@ class Round:
     def __init__(self, conn: psycopg.Connection, timetables: Path) -> None:
         self.sent: dict[str, str | None] = {}
         self.broken_pages: set[str] = set()
+        self.left_out: set[str] = set()
         self.report_fails = False
         self.database_down = False
         self.conn = conn
@@ -81,6 +83,8 @@ class Round:
             see(conn, feed, NOW)
         store(conn, until=NOW, recorder="collector-siri")
         settings = load_monitor_config(CONFIG).model_copy(update={"min_free_gb": 0})
+        self.lines_url = settings.lines_url
+        self.served = {line.operator for line in load_api_config(CONFIG).lines}
         self.monitor = entry.Monitor(
             settings,
             load_api_config(CONFIG),
@@ -97,9 +101,13 @@ class Round:
             raise psycopg.OperationalError("connection refused")
         yield self.conn
 
-    def fetch(self, page: str) -> None:
+    def fetch(self, page: str) -> bytes:
         if page in self.broken_pages:
             raise HttpError("HTTPError: 521")
+        if page == self.lines_url:
+            shown = sorted(self.served - self.left_out)
+            return json.dumps({"lines": [{"operator": of} for of in shown]}).encode()
+        return b"<!doctype html>"
 
     def report(self, check: str, reason: str | None) -> None:
         if self.report_fails:
@@ -164,6 +172,16 @@ def test_uncomputed_day(subject: Round) -> None:
 def test_timetable_check_missing(subject: Round, timetables: Path) -> None:
     (timetables / "last_check").unlink()
     assert subject.failing() == {"timetables": "no successful check yet"}
+
+
+def test_operator_left_out_of_the_lines(subject: Round) -> None:
+    subject.left_out = {"ret"}
+    assert subject.failing() == {"timetables": "no lines of ret in /v1/lines"}
+
+
+def test_lines_that_do_not_answer_are_left_to_the_website_check(subject: Round) -> None:
+    subject.broken_pages = {subject.lines_url}
+    assert subject.failing() == {}
 
 
 def test_website_fails_only_twice_in_a_row(subject: Round) -> None:

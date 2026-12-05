@@ -71,6 +71,8 @@ days_back = 7
 timetables_hours = 6
 min_free_gb = 20
 website = ["https://ov.deanj.dev/", "https://ov.deanj.dev/v1/busiest"]
+# Every operator that [api] lines serves must have lines here (decision 165).
+lines_url = "https://ov.deanj.dev/v1/lines"
 
 [[monitor.data]]
 recorder = "collector"

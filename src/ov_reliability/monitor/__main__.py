@@ -32,6 +32,7 @@ from ov_reliability.monitor.checks import (
     check_days,
     check_disk,
     check_feed,
+    check_lines,
     check_timetables,
     feed_day,
 )
@@ -102,7 +103,7 @@ class Monitor:
         api: ApiConfig,
         timetables: Path,
         connect: Callable[[], AbstractContextManager[psycopg.Connection]],
-        fetch: Callable[[str], None],
+        fetch: Callable[[str], bytes],
         report: Callable[[str, str | None], None],
         clock: Callable[[], datetime],
     ) -> None:
@@ -117,7 +118,7 @@ class Monitor:
 
     def round(self) -> None:
         self._run("disk", self._disk)
-        self._run("timetables", self._last_check)
+        self._run("timetables", self._timetables_check)
         self._run("website", self._website)
         try:
             with self._connect() as conn:
@@ -177,11 +178,25 @@ class Monitor:
         free_gb = shutil.disk_usage(self._timetables).free / 1e9
         return check_disk(free_gb, self._settings.min_free_gb)
 
+    def _timetables_check(self) -> str | None:
+        reasons = [reason for reason in (self._last_check(), self._lines()) if reason]
+        return "; ".join(reasons) or None
+
     def _last_check(self) -> str | None:
         path = self._timetables / LAST_CHECK_NAME
         at = datetime.fromtimestamp(path.stat().st_mtime, UTC) if path.exists() else None
         limit = timedelta(hours=self._settings.timetables_hours)
         return check_timetables(at, self._clock(), limit)
+
+    def _lines(self) -> str | None:
+        try:
+            body = self._fetch(self._settings.lines_url)
+        except HttpError as exc:
+            # The website check reports an api that doesn't answer; this one is about what it
+            # answers.
+            log.warning("Timetables: %s: %s", self._settings.lines_url, exc)
+            return None
+        return check_lines(body, {line.operator for line in self._api.lines})
 
     def _website(self) -> str | None:
         failures = []

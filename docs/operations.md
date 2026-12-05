@@ -190,7 +190,7 @@ A failing check logs a WARNING and reports the reason.
 | `data-<recorder>` | the newest loaded message is too old: the recorder, the loader or the database stopped |
 | `feed-<name>` | no trip of today's operating day was seen for `feed_minutes`; a frozen feed can stay connected |
 | `days` | one of the last finished days isn't computed |
-| `timetables` | no check in which every operator succeeded for `timetables_hours` |
+| `timetables` | no check in which every operator succeeded for `timetables_hours`, or a served operator has no lines in `lines_url` (the API leaves out an operator whose timetables it can't read or that has no file for today) |
 | `disk` | less than `min_free_gb` is free |
 | `website` | a page fails twice in a row, requested from the server itself |
 
