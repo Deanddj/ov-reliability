@@ -13,6 +13,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -191,6 +192,10 @@ type LinePatterns = tuple[Annotated[LinePattern, BeforeValidator(LinePattern.par
 PLANNING_NUMBER = re.compile(r"^([a-z0-9-]+)/([^/\s]+)$")
 
 
+def town_slug(town: str) -> str:
+    return "-".join(town.lower().split())
+
+
 class RealtimeSource(_Section):
     lines: LinePatterns = Field(min_length=1)
     recorder: str
@@ -253,6 +258,10 @@ class ApiConfig(_Section):
     partial_realtime: LinePatterns = ()
     # Kept as "operator/planning number" pairs (decision 069).
     ignore_planning_numbers: tuple[tuple[str, str], ...]
+    # Planning numbers per operator and town, where towns share a public number.
+    towns: dict[str, dict[str, tuple[str, ...]]] = Field(default_factory=dict)
+    # Planning numbers that share their public number with others but are the same line.
+    one_line: tuple[tuple[str, str], ...] = ()
     realtime: tuple[RealtimeSource, ...]
     operators: dict[str, OperatorSource]
     limitations: tuple[Limitation, ...] = ()
@@ -272,16 +281,18 @@ class ApiConfig(_Section):
                 raise ValueError(f"operator {name!r} must match {OPERATOR.pattern}")
         return operators
 
-    @field_validator("ignore_planning_numbers", mode="before")
+    @field_validator("ignore_planning_numbers", "one_line", mode="before")
     @classmethod
-    def _parse_ignored(cls, value: object) -> tuple[tuple[str, str], ...]:
+    def _parse_planning_numbers(
+        cls, value: object, info: ValidationInfo
+    ) -> tuple[tuple[str, str], ...]:
         if not isinstance(value, list | tuple):
-            raise ValueError('ignore_planning_numbers must be a list of "operator/planning number"')
+            raise ValueError(f'{info.field_name} must be a list of "operator/planning number"')
         pairs = []
         for entry in value:
             match = PLANNING_NUMBER.match(entry) if isinstance(entry, str) else None
             if not match:
-                raise ValueError(f'ignored planning number {entry!r} must be "operator/number"')
+                raise ValueError(f'{info.field_name} entry {entry!r} must be "operator/number"')
             pairs.append((match[1], match[2]))
         return tuple(pairs)
 
@@ -323,6 +334,35 @@ class ApiConfig(_Section):
                     raise ValueError(f"limitation line {pattern} is not served")
         return self
 
+    @model_validator(mode="after")
+    def _check_towns(self) -> Self:
+        served = {line.operator for line in self.lines}
+        for operator, towns in self.towns.items():
+            if operator not in served:
+                raise ValueError(f"towns of unserved operator {operator!r}")
+            slugs: dict[str, str] = {}
+            town_by_number: dict[str, str] = {}
+            ignored = self.ignored(operator)
+            for town, numbers in towns.items():
+                slug = town_slug(town)
+                # The slug ends up in line codes, and so in URLs.
+                if not CODE.match(slug):
+                    raise ValueError(f"{operator} town {town!r} cannot be part of a line code")
+                if slug in slugs:
+                    raise ValueError(
+                        f"{operator} towns {slugs[slug]!r} and {town!r} have the same code"
+                    )
+                slugs[slug] = town
+                for number in numbers:
+                    if number in ignored:
+                        raise ValueError(f"{operator}/{number} of town {town!r} is ignored")
+                    other = town_by_number.setdefault(number, town)
+                    if other != town:
+                        raise ValueError(
+                            f"{operator}/{number} is under two towns: {other!r} and {town!r}"
+                        )
+        return self
+
     def limitations_for(self, operator: str, mode: str, code: str) -> list[Reason]:
         reasons: set[Reason] = {
             limitation.reason
@@ -358,6 +398,28 @@ class ApiConfig(_Section):
 
     def ignored(self, operator: str) -> set[str]:
         return {number for owner, number in self.ignore_planning_numbers if owner == operator}
+
+    def town_of(self, operator: str, planning_number: str) -> str | None:
+        for town, numbers in self.towns.get(operator, {}).items():
+            if planning_number in numbers:
+                return town
+        return None
+
+    def line_code(self, operator: str, planning_number: str, public_code: str) -> str:
+        town = self.town_of(operator, planning_number)
+        return public_code if town is None else f"{public_code}-{town_slug(town)}"
+
+    def line_label(self, operator: str, code: str) -> tuple[str, str | None]:
+        """The public number and town of a line code."""
+        # Longest first: one town's slug may be the tail of another's.
+        for town in sorted(self.towns.get(operator, {}), key=lambda t: -len(town_slug(t))):
+            suffix = f"-{town_slug(town)}"
+            if code.endswith(suffix):
+                return code.removesuffix(suffix), town
+        return code, None
+
+    def is_one_line(self, operator: str, planning_number: str) -> bool:
+        return (operator, planning_number) in self.one_line
 
 
 class MonitorSource(_Section):

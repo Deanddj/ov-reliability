@@ -94,6 +94,9 @@ def test_repository_config_is_valid() -> None:
     assert metro.match_by_time
     assert not sneltram.match_by_time
     assert ("htm", "54") in api.ignore_planning_numbers
+    assert api.is_one_line("uov", "U103")
+    assert api.is_one_line("htm", "96")
+    assert not api.is_one_line("htm", "3")
     assert api.limitations_for("ret", "tram", "12") == ["event_service"]
     assert api.limitations_for("gvb", "tram", "5") == ["unreliable_vehicles"]
 
@@ -506,6 +509,87 @@ def test_a_partly_reported_line_has_realtime_and_names_it() -> None:
 def test_a_wrong_partly_reported_line_is_refused(changes: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=re.escape(message)):
         ApiConfig.model_validate(_api(**changes))
+
+
+def _with_towns(towns: dict[str, dict[str, list[str]]], **changes: Any) -> ApiConfig:
+    operators = {
+        "htm": {"name": "HTM", "region": "Den Haag"},
+        "cxx-anf": {"name": "Transdev", "region": "Arnhem-Nijmegen"},
+    }
+    data = _api(
+        lines=["htm/*/*", "cxx-anf/*/*"],
+        no_realtime=["cxx-anf/*/*"],
+        operators=operators,
+        towns=towns,
+        **changes,
+    )
+    return ApiConfig.model_validate(data)
+
+
+TOWNS = {"cxx-anf": {"Arnhem": ["A001"], "Berg en Dal": ["X099"]}}
+
+
+def test_line_code_adds_the_town() -> None:
+    api = _with_towns(TOWNS)
+    assert api.line_code("cxx-anf", "A001", "1") == "1-arnhem"
+    assert api.line_code("cxx-anf", "X099", "9") == "9-berg-en-dal"
+    assert api.line_code("cxx-anf", "A027", "27") == "27"
+    assert api.line_code("htm", "A001", "1") == "1"
+    assert api.town_of("cxx-anf", "X099") == "Berg en Dal"
+    assert api.town_of("htm", "A001") is None
+
+
+def test_line_label_reverses_line_code() -> None:
+    api = _with_towns(TOWNS)
+    assert api.line_label("cxx-anf", "1-arnhem") == ("1", "Arnhem")
+    assert api.line_label("cxx-anf", "9-berg-en-dal") == ("9", "Berg en Dal")
+    assert api.line_label("cxx-anf", "27") == ("27", None)
+    assert api.line_label("cxx-anf", "1-ede") == ("1-ede", None)
+    assert api.line_label("htm", "1-arnhem") == ("1-arnhem", None)
+
+
+def test_line_label_takes_the_longest_town() -> None:
+    api = _with_towns({"cxx-anf": {"Dal": ["A001"], "Berg en Dal": ["X099"]}})
+    assert api.line_label("cxx-anf", "9-berg-en-dal") == ("9", "Berg en Dal")
+
+
+def test_one_line_planning_numbers() -> None:
+    api = ApiConfig.model_validate(_api(one_line=["htm/2"]))
+    assert api.is_one_line("htm", "2")
+    assert not api.is_one_line("htm", "3")
+    assert not api.is_one_line("ret", "2")
+    assert not ApiConfig.model_validate(_api()).is_one_line("htm", "2")
+
+
+def test_bad_one_line_entries_are_refused() -> None:
+    with pytest.raises(ValidationError, match=r"one_line.*operator/number"):
+        ApiConfig.model_validate(_api(one_line=["htm"]))
+
+
+def test_refuses_a_planning_number_under_two_towns() -> None:
+    with pytest.raises(ValidationError, match="cxx-anf/A001 is under two towns"):
+        _with_towns({"cxx-anf": {"Arnhem": ["A001"], "Ede": ["A001"]}})
+
+
+def test_refuses_towns_of_an_unserved_operator() -> None:
+    with pytest.raises(ValidationError, match="towns of unserved operator 'ret'"):
+        _with_towns({"ret": {"Rotterdam": ["1"]}})
+
+
+def test_refuses_a_town_for_an_ignored_planning_number() -> None:
+    with pytest.raises(ValidationError, match="cxx-anf/A001 of town 'Arnhem' is ignored"):
+        _with_towns(TOWNS, ignore_planning_numbers=["cxx-anf/A001"])
+
+
+def test_refuses_two_towns_with_one_slug() -> None:
+    with pytest.raises(ValidationError, match="cxx-anf towns 'Den Haag' and 'den haag'"):
+        _with_towns({"cxx-anf": {"Den Haag": ["A001"], "den haag": ["A002"]}})
+
+
+@pytest.mark.parametrize("town", ["Arnhem/Zuid", "A*", " "])
+def test_refuses_a_town_that_cannot_be_part_of_a_code(town: str) -> None:
+    with pytest.raises(ValidationError, match=re.escape(f"cxx-anf town {town!r}")):
+        _with_towns({"cxx-anf": {town: ["A001"]}})
 
 
 def test_overlapping_realtime_entries_are_refused() -> None:
