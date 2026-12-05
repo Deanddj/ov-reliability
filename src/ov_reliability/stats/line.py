@@ -168,7 +168,7 @@ def line_trips(
         since,
         until,
         timedelta(minutes=settings.missing_after_minutes),
-        source is not None,
+        source is not None and settings.silence_is_missing(plan.operator, plan.mode, plan.code),
         unplaced,
     )
     return LineTrips(found, found_gaps, until_by_recorder)

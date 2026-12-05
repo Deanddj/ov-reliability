@@ -62,7 +62,7 @@ The full schema is at [/docs](https://ov.deanj.dev/docs).
 | `ran` | The tram reported at a stop; an arrival at the last stop alone doesn't count, because GVB closes forgotten trips that way |
 | `cancelled` | The operator cancelled it and it never showed up |
 | `missing` | It should have started 15 minutes ago and nothing was heard |
-| `unknown` | As missing, but the recording had a gap, the feed showed no trips at all, or the line has no real-time data (`meta.line.realtime`), so it can't be told |
+| `unknown` | As missing, but the recording had a gap, the feed showed no trips at all, the line has no real-time data (`meta.line.realtime`), or only some of its trips report (limitation `partly_reported`), so it can't be told |
 | `not_yet_due` | Not 15 minutes past its planned start yet |
 
 A `missing` trip was not seen, which doesn't prove it didn't run: a vehicle whose reporting is
@@ -97,7 +97,7 @@ none. A departure is `cancelled` when its stop was skipped or its whole trip was
 On four weeks of weekday mornings every tram came. 215 of the 296 departures with a known delay
 were within a minute of the plan and 2 more than five minutes late. `days` splits the same
 counts per operating day; one of its entries is shown. `meta.line.limitations`, on every line endpoint, names why a line's data
-is known to be weak (`event_service`, `unreliable_vehicles`); it is empty for most lines.
+is known to be weak (`event_service`, `unreliable_vehicles`, `partly_reported`); it is empty for most lines.
 
 | Parameter | Meaning |
 |---|---|

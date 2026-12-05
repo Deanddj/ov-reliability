@@ -71,13 +71,13 @@ def build_trips(
     start: datetime,
     end: datetime,
     missing_after: timedelta,
-    realtime: bool,
+    silence_is_missing: bool,
     unplaced: Mapping[TripKey, Observations] | None = None,
 ) -> list[Trip]:
     """The trips with a departure in [start, end), with statuses decided on the whole trip.
 
     `gaps` are the gaps of the line's recorder and topics; `data_until` is how far that
-    recorder's data is loaded. Without `realtime` no trip can be `missing`. `unplaced` are
+    recorder's data is loaded. Without `silence_is_missing` no trip can be `missing`. `unplaced` are
     observations that are known not to belong to the planned trip with the same key (see
     `stats.align`); they show as unplanned trips.
     """
@@ -96,7 +96,7 @@ def build_trips(
         departures = _in_range(_planned_departures(plan, seen, names), start, end)
         if not any(departure.sequence is not None for departure in departures):
             continue
-        status = _status(plan, seen, gaps, data_until, now, missing_after, realtime)
+        status = _status(plan, seen, gaps, data_until, now, missing_after, silence_is_missing)
         if only_closed and status == "missing":
             status = "unknown"
         if status == "cancelled":
@@ -180,7 +180,7 @@ def _status(
     data_until: datetime | None,
     now: datetime,
     missing_after: timedelta,
-    realtime: bool,
+    silence_is_missing: bool,
 ) -> Status:
     # What was observed wins over what was announced (decision 068).
     if seen.seen is not None or seen.events:
@@ -191,7 +191,7 @@ def _status(
     due = plan.start + missing_after
     if now < due:
         return "not_yet_due"
-    if not realtime or latest == "NOTMONITORED" or data_until is None or data_until < due:
+    if not silence_is_missing or latest == "NOTMONITORED" or data_until is None or data_until < due:
         return "unknown"
     window_end = min(_planned_time(plan, len(plan.stops) - 1) + missing_after, now)
     if any(gap.start < window_end and gap.end > plan.start for gap in gaps):

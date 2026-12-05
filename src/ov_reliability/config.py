@@ -229,7 +229,7 @@ class OperatorSource(_Section):
 
 
 # A fixed set: the website words each code, so a new one needs a change there too.
-type Reason = Literal["event_service", "unreliable_vehicles"]
+type Reason = Literal["event_service", "unreliable_vehicles", "partly_reported"]
 
 
 class Limitation(_Section):
@@ -249,6 +249,8 @@ class ApiConfig(_Section):
     default_limits: tuple[int, ...] = Field(max_length=MAX_LIMITS)
     lines: LinePatterns = Field(min_length=1)
     no_realtime: LinePatterns
+    # Lines where only some trips report: their silent trips are unknown, never missing.
+    partial_realtime: LinePatterns = ()
     # Kept as "operator/planning number" pairs (decision 069).
     ignore_planning_numbers: tuple[tuple[str, str], ...]
     realtime: tuple[RealtimeSource, ...]
@@ -298,6 +300,12 @@ class ApiConfig(_Section):
                 raise ValueError(f"line {line} is in no [[api.realtime]] entry nor in no_realtime")
             if live and dead:
                 raise ValueError(f"line {line} is in an [[api.realtime]] entry and in no_realtime")
+        for partial in self.partial_realtime:
+            if not any(served.covers(partial) for served in self.lines):
+                raise ValueError(f"partly reported line {partial} is not served")
+            # Served and outside no_realtime, so it is in an [[api.realtime]] entry.
+            if any(pattern.overlaps(partial) for pattern in self.no_realtime):
+                raise ValueError(f"line {partial} is partly reported and in no_realtime")
         return self
 
     @model_validator(mode="after")
@@ -316,13 +324,18 @@ class ApiConfig(_Section):
         return self
 
     def limitations_for(self, operator: str, mode: str, code: str) -> list[Reason]:
-        return sorted(
-            {
-                limitation.reason
-                for limitation in self.limitations
-                if any(pattern.matches(operator, mode, code) for pattern in limitation.lines)
-            }
-        )
+        reasons: set[Reason] = {
+            limitation.reason
+            for limitation in self.limitations
+            if any(pattern.matches(operator, mode, code) for pattern in limitation.lines)
+        }
+        if not self.silence_is_missing(operator, mode, code):
+            reasons.add("partly_reported")
+        return sorted(reasons)
+
+    def silence_is_missing(self, operator: str, mode: str, code: str) -> bool:
+        """Whether a trip the feed never reported counts as missing rather than unknown."""
+        return not any(p.matches(operator, mode, code) for p in self.partial_realtime)
 
     def serves(self, operator: str, mode: str, code: str) -> bool:
         return any(pattern.matches(operator, mode, code) for pattern in self.lines)

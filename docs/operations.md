@@ -215,6 +215,7 @@ the ones whose sections changed.
 | `[api] lines` | the lines served, as `operator/mode/code` with `*` for any mode or code | `api`, `days`, `monitor` |
 | `[[api.realtime]]` | which recorder and topics carry the real-time data of which lines; `match_by_time` when journey numbers can't be trusted | `api`, `days`, `monitor` |
 | `[api] no_realtime` | served lines that report nothing, so their trips are `unknown` | `api`, `days` |
+| `[api] partial_realtime` | served lines that report only some of their trips: an unreported trip is `unknown`, not `missing`, and the line gets the limitation `partly_reported` | `api`, `days` |
 | `[api.operators]` | every served operator's company `name` and `region`, shown on the website; for an operator that is only some NeTEx series of a timetable operator, also `timetables` and `series` | `api`, `days` |
 | `[api] ignore_planning_numbers` | planning numbers in the timetable that are not a service riders see | `api`, `days` |
 | `[[api.limitations]]` | lines whose data is known to be weak | `api` |
@@ -222,7 +223,7 @@ the ones whose sections changed.
 
 The services refuse to start on a configuration that doesn't add up: a served line without a
 real-time source or a `no_realtime` entry (or with both), overlapping real-time entries, a
-served operator without an `[api.operators]` entry, an operator whose timetables aren't archived, a limitation on a line that isn't served, or a served
+served operator without an `[api.operators]` entry, an operator whose timetables aren't archived, a limitation or partly reported line that isn't served, a line both partly reported and in `no_realtime`, or a served
 line that isn't in exactly one feed.
 
 ### Adding an operator or region
@@ -236,7 +237,9 @@ line that isn't in exactly one feed.
    timetable operator and its NeTEx series: `timetables = "cxx", series = ["AML"]`. Add its lines
    to `[api] lines`, with an `[[api.realtime]]` entry or `no_realtime`, and where needed
    `ignore_planning_numbers`. A scheduled line that publishes no real-time data goes in
-   `no_realtime`, so riders find it and read that there is no data; an on-demand service or a
+   `no_realtime`, so riders find it and read that there is no data. One whose same journeys go
+   unreported day after day (buses that never report, or another operator's) goes in
+   `partial_realtime`. An on-demand service or a
    planning number that never runs goes in `ignore_planning_numbers`.
 4. Add a `[[monitor.feeds]]` entry, and create the check `feed-<name>` at healthchecks.io before
    `monitor` restarts.
@@ -254,7 +257,7 @@ Before trusting the numbers, check for a few days and lines:
 
 ### Removing one
 
-Take it out of `[api] lines`, `[[api.realtime]]` or `no_realtime`, `[[api.limitations]]`,
+Take it out of `[api] lines`, `[[api.realtime]]` or `no_realtime`, `partial_realtime`, `[[api.limitations]]`,
 `[api.operators]`, `ignore_planning_numbers` and `[[monitor.feeds]]`, and delete its check at
 healthchecks.io. For a whole operator also take it out of `[loader] data_owners` and
 `[timetables] operators` unless another operator reads them. Restart the services as above. Stored
@@ -273,6 +276,7 @@ The API returns the reason in `meta.line.limitations` and the website shows a wa
 |---|---|
 | `event_service` | runs for events, so the typical delay can mislead, and "not seen" means no data |
 | `unreliable_vehicles` | some vehicles report poorly, so trips can show as not seen while they ran |
+| `partly_reported` | only some trips send live data; set for every line in `partial_realtime`, not in `[[api.limitations]]` |
 
 Add or change an entry, then `docker compose restart api`. Note in the decision log what was
 investigated and why the line got the reason.
