@@ -12,7 +12,14 @@ from ov_reliability.days.store import LineDay
 from ov_reliability.kv6.parse import TripKey
 from ov_reliability.stats.day import DayTrip, day_trips
 from ov_reliability.stats.gaps import Gap
-from ov_reliability.stats.line import Store, Timetables, line_trips, plan_line, served_lines
+from ov_reliability.stats.line import (
+    Store,
+    Timetables,
+    find_conflicts,
+    line_trips,
+    plan_line,
+    served_lines,
+)
 from ov_reliability.stats.trips import Observations
 from ov_reliability.timetables.netex import LOCAL, TimetableFile
 from ov_reliability.timetables.plan import NoTimetableError
@@ -61,7 +68,12 @@ def compute_day(
     once = _OnceStore(store)
     files = _OnceTimetables(plans)
     name, series = settings.timetables_of(operator)
-    lines = served_lines(settings, operator, files.timetables(name, day, series))
+    day_files = files.timetables(name, day, series)
+    # served_lines leaves these numbers out, so the day would be stored without their lines.
+    conflicts = find_conflicts(settings, operator, day_files)
+    if conflicts:
+        raise ValueError(f"{operator} {day}: " + "; ".join(map(str, conflicts)))
+    lines = served_lines(settings, operator, day_files)
     if not lines:
         raise ValueError(f"{operator} has no served line on {day}")
     # A request for this day reads its neighbours too (decision 119).

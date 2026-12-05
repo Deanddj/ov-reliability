@@ -165,6 +165,29 @@ def test_no_served_line_is_an_error(timetables: Path) -> None:
         compute(timetables, loaded_store(), lines=["htm/bus/*"])
 
 
+def write_shared_number(timetables: Path) -> None:
+    """Planning numbers A001 and E001 both run as bus 1, next to bus 4."""
+    text = SMALL.replace(">tram</TransportMode>", ">bus</TransportMode>")
+    for old, new in (("3", "A001"), ("53", "E001")):
+        text = text.replace(f'"LinePlanningNumber">{old}<', f'"LinePlanningNumber">{new}<')
+    write_netex(timetables, text.replace("<PublicCode>3<", "<PublicCode>1<"))
+
+
+def test_compute_day_refuses_a_shared_number(timetables: Path) -> None:
+    write_shared_number(timetables)
+    store = loaded_store()
+    with pytest.raises(ValueError, match="htm 2026-10-07: htm bus 1 is shared by A001, E001"):
+        compute(timetables, store, lines=["htm/bus/*"])
+    assert store.calls == []
+
+
+def test_a_configured_split_is_a_line_per_town(timetables: Path) -> None:
+    write_shared_number(timetables)
+    towns = {"htm": {"Arnhem": ["A001"], "Ede": ["E001"]}}
+    found = compute(timetables, loaded_store(), lines=["htm/bus/*"], towns=towns)
+    assert set(found) == {"1-arnhem", "1-ede", "4"}
+
+
 NINE = time(9)
 
 
