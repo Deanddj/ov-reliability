@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable, Hashable, Iterable
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
+from functools import cache
 from threading import Event, Lock, Thread
 from time import monotonic
 from typing import Annotated, Literal, Protocol
@@ -124,7 +125,7 @@ def create_app(
     kept_lines = _Kept[LinesResponse](1)
     kept_stops = _Kept[StopsResponse](1)
     kept_histories = _Kept[HistoryResponse](KEPT_HISTORIES)
-    kept_refusals = _Kept[dict[tuple[str, str], str]](
+    kept_refusals = _Kept[dict[tuple[str, str], str] | None](
         len({line.operator for line in settings.lines})
     )
 
@@ -135,12 +136,15 @@ def create_app(
         """Changes with the day and when a timetable is archived."""
         return today_now(), plans.index_version()
 
-    def refusals(operator: str) -> dict[tuple[str, str], str]:
-        """(mode, code) of an operator that today's timetables say not to serve, with why."""
+    def refusals(operator: str) -> dict[tuple[str, str], str] | None:
+        """(mode, code) of an operator that today's timetables say not to serve, with why.
+
+        None when they can't be read: then nothing of the operator's stored days is shown.
+        """
         key = (operator, *timetable_key())
         return kept_refusals.get(key, lambda: _refusals(operator, key[1]))
 
-    def _refusals(operator: str, today: date) -> dict[tuple[str, str], str]:
+    def _refusals(operator: str, today: date) -> dict[tuple[str, str], str] | None:
         source, series = settings.timetables_of(operator)
         try:
             files = plans.timetables(source, today, series)
@@ -148,6 +152,11 @@ def create_app(
             # Deliberately swallowed: without a file nothing is known to be in conflict, and
             # the stored days stay readable. /v1/lines and /trips report the missing file.
             return {}
+        except Exception:
+            # Not raised: that would fail the answers over all operators, and each request
+            # would parse the file again. The outcome is kept until the day or index changes.
+            log.exception("Cannot read the timetables of %s", operator)
+            return None
         found = {
             (mode, public): f"line {operator}/{mode}/{public} is not in the timetable"
             for mode, public in split_numbers(settings, operator, files)
@@ -169,13 +178,23 @@ def create_app(
         return found
 
     def refuse(operator: str, mode: str, code: str) -> None:
-        reason = refusals(operator).get((mode, code))
-        if reason is not None:
-            raise HTTPException(404, reason)
+        found = refusals(operator)
+        if found is None:
+            raise HTTPException(503, f"the timetables of {operator} cannot be read")
+        if (mode, code) in found:
+            raise HTTPException(404, found[mode, code])
 
-    def served_now(operator: str, mode: str, code: str) -> bool:
-        """Whether a line of the stored days is still one that is shown."""
-        return settings.serves(operator, mode, code) and (mode, code) not in refusals(operator)
+    def shown_lines() -> Callable[[str, str, str], bool]:
+        """For one build: whether a line of the stored days is still one that is shown."""
+        refusals_of = cache(refusals)
+
+        def shown(operator: str, mode: str, code: str) -> bool:
+            if not settings.serves(operator, mode, code):
+                return False
+            found = refusals_of(operator)
+            return found is not None and (mode, code) not in found
+
+        return shown
 
     def line_order(operator: str, code: str) -> tuple[int, str, str]:
         """By public number, then town, so that the lines of a split number sit together."""
@@ -417,9 +436,10 @@ def create_app(
         store: ApiStore, first: date, last: date, limits: tuple[int, ...]
     ) -> BusiestResponse:
         ranked: list[tuple[int, str, str, str]] = []
+        shown = shown_lines()
         for operator, mode, code, ran in store.ran_counts(first, last):
             line = (operator, mode, code)
-            if served_now(*line) and settings.realtime_for(*line) is not None:
+            if shown(*line) and settings.realtime_for(*line) is not None:
                 ranked.append((ran, operator, mode, code))
         ranked.sort(key=lambda line: (-line[0], line[1], line[2], line_order(line[1], line[3])))
         lines: list[BusiestLineOut] = []
@@ -451,8 +471,9 @@ def create_app(
         patterns = store.stop_patterns()
         found: dict[tuple[str, str], set[tuple[str, str, str | None]]] = {}
         names: dict[tuple[str, str], str] = {}
+        shown = shown_lines()
         for operator, mode, code, pattern in patterns:
-            if not served_now(operator, mode, code):
+            if not shown(operator, mode, code):
                 continue
             for stop in pattern.stops:
                 key = (operator, stop_key(stop.stop_name))

@@ -532,3 +532,72 @@ def test_kept_answers_follow_a_new_timetable(database: psycopg.Connection) -> No
     response = api.get("/v1/lines/cxx-anf/bus/1/history")
     assert response.status_code == 404
     assert "is shared by A001, E001" in response.json()["detail"]
+
+
+def two_operators(database: psycopg.Connection, directory: Path) -> TestClient:
+    """htm with a good timetable, ret with a file that can't be read; both have stored days."""
+    write_netex(directory)
+    broken = "NeTEx_RET_ALL_20261001_20261005_new.xml.gz"
+    (directory / "ret").mkdir()
+    (directory / "ret" / broken).write_bytes(b"not gzip")
+    (directory / "index.jsonl").write_text(
+        index_line(f"htm/{NAME}") + index_line(f"ret/{broken}", "ret")
+    )
+    write_lines(database, tram_3=(stored(1),))
+    write_lines(database, operator="ret", bus_7=(stored(2), stored(3)))
+    return client_for(
+        database,
+        directory,
+        lines=["htm/tram/3", "ret/bus/7"],
+        realtime=[{"lines": ["htm/*/*", "ret/*/*"], "recorder": "collector", "topics": ["/R"]}],
+    )
+
+
+def test_an_unreadable_timetable_leaves_out_only_its_operator(
+    database: psycopg.Connection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    api = two_operators(database, tmp_path)
+    reads: list[str] = []
+    original = PlanCache.timetables
+
+    def counting(self: PlanCache, operator: str, *args: Any) -> Any:
+        reads.append(operator)
+        return original(self, operator, *args)
+
+    monkeypatch.setattr(PlanCache, "timetables", counting)
+    for _ in range(2):
+        assert [line["code"] for line in get(api, "/v1/busiest")["lines"]] == ["3"]
+        assert {stop["operator"] for stop in get(api, "/v1/stops")["stops"]} == {"htm"}
+        response = api.get("/v1/lines/ret/bus/7/history")
+        assert response.status_code == 503
+        assert response.json()["detail"] == "the timetables of ret cannot be read"
+        assert api.get(TRAM3).status_code == 200
+    # Other limits are another answer, built without reading the file again.
+    get(api, "/v1/busiest", limits="60")
+    assert reads.count("ret") == 1
+    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert [record.getMessage() for record in errors] == ["Cannot read the timetables of ret"]
+    assert errors[0].exc_info is not None
+
+
+def test_stops_reads_the_refusals_once_per_operator(
+    database: psycopg.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_netex(tmp_path)
+    (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
+    write_lines(database, tram_3=(stored(1), stored(2, names=("B", "C"))), tram_4=(stored(3),))
+    api = client_for(database, tmp_path, lines=["htm/tram/*"])
+    calls: list[None] = []
+    original = PlanCache.index_version
+
+    def counting(self: PlanCache) -> tuple[int, int]:
+        calls.append(None)
+        return original(self)
+
+    monkeypatch.setattr(PlanCache, "index_version", counting)
+    get(api, "/v1/stops")
+    # One for the answer's key and one for htm's refusals, however many rows there are.
+    assert len(calls) == 2

@@ -278,6 +278,10 @@ answers its URL with 404 and the reason. Look in the timetable where each planni
 add it to its town or to `one_line` (a new planning number of a number already in `one_line` must
 be added too), and restart `api` and `days`; `days` then computes the missing days.
 
+When the API can't read an operator's timetable of today, it logs `Cannot read the timetables of`,
+leaves that operator out of `/v1/stops` and `/v1/busiest` and answers 503 for its history. It tries
+again when a new timetable is archived, the next day or after a restart.
+
 ### Removing one
 
 Take it out of `[api] lines`, `[[api.realtime]]` or `no_realtime`, `partial_realtime`, `[[api.limitations]]`,
