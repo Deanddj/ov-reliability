@@ -1244,7 +1244,7 @@
         "operationId": "busiest_v1_busiest_get",
         "parameters": [
           {
-            "description": "seconds, like -60,60,180",
+            "description": "seconds, like -60,60,180; the configured default if left out",
             "in": "query",
             "name": "limits",
             "required": false,
@@ -1257,7 +1257,7 @@
                   "type": "null"
                 }
               ],
-              "description": "seconds, like -60,60,180",
+              "description": "seconds, like -60,60,180; the configured default if left out",
               "title": "Limits"
             }
           }
@@ -1455,7 +1455,7 @@
             }
           },
           {
-            "description": "seconds, like -60,60,180",
+            "description": "seconds, like -60,60,180; the configured default if left out",
             "in": "query",
             "name": "limits",
             "required": false,
@@ -1468,7 +1468,7 @@
                   "type": "null"
                 }
               ],
-              "description": "seconds, like -60,60,180",
+              "description": "seconds, like -60,60,180; the configured default if left out",
               "title": "Limits"
             }
           }

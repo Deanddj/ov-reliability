@@ -4,6 +4,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from datetime import datetime, time
+from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -15,6 +16,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+# The most delay bands a caller can ask for.
+MAX_LIMITS = 10
 
 
 class _Section(BaseModel):
@@ -241,6 +245,8 @@ class ApiConfig(_Section):
     missing_after_minutes: int = Field(ge=1)
     feed_gap_minutes: int = Field(ge=1)
     busiest_lines: int = Field(ge=1)
+    # Delay bands, used when a caller of /history or /busiest gives none.
+    default_limits: tuple[int, ...] = Field(max_length=MAX_LIMITS)
     lines: LinePatterns = Field(min_length=1)
     no_realtime: LinePatterns
     # Kept as "operator/planning number" pairs (decision 069).
@@ -248,6 +254,13 @@ class ApiConfig(_Section):
     realtime: tuple[RealtimeSource, ...]
     operators: dict[str, OperatorSource]
     limitations: tuple[Limitation, ...] = ()
+
+    @field_validator("default_limits")
+    @classmethod
+    def _check_limits(cls, limits: tuple[int, ...]) -> tuple[int, ...]:
+        if any(a >= b for a, b in pairwise(limits)):
+            raise ValueError("default_limits must be ascending")
+        return limits
 
     @field_validator("operators")
     @classmethod

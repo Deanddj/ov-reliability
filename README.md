@@ -106,7 +106,7 @@ is known to be weak (`event_service`, `unreliable_vehicles`); it is empty for mo
 | `weekdays` | Like `mon,tue`; the 00:30 tram on Saturday morning is Friday's |
 | `between` | Local time of the planned departure at `from_stop`, else of the trip's start; the end is not included; may run past midnight |
 | `from_stop`, `to_stop` | Names as in `/v1/stops`, whatever their case and punctuation; only trips that call at both, in that order |
-| `limits` | Ascending delays in seconds, at most 10; `counts` holds one number per band between them |
+| `limits` | Ascending delays in seconds, at most 10; `counts` holds one number per band between them. Left out: `-60,60,180,300`, the default in `config.toml`; `meta.limits` says which were used |
 
 A value equal to a limit belongs to the band nearer to zero. A day without stored results (it
 failed, isn't finished or lies outside the window) is listed in `meta.days_not_computed` and is in
