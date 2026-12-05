@@ -255,6 +255,29 @@ Before trusting the numbers, check for a few days and lines:
   and the real-time data don't match, or that planning numbers should be ignored;
 - long stretches without any trip while the recorder was connected (a frozen feed).
 
+### Splitting a shared number
+
+Planning numbers of one operator that share a mode and public number must be told apart. When
+they are the same line (both directions of a loop, variants of a route), list every one of them as
+`"operator/planning number"` in `[api] one_line`. When they are different lines in different
+towns, give each its town:
+
+    [api.towns.cxx-anf]
+    Arnhem = ["A001"]
+    Ede = ["E001"]
+    Nijmegen = ["X001"]
+
+Each town is then a line of its own, `cxx-anf/bus/1-arnhem`; the code without a town is no longer
+a line. Line patterns (`lines`, `no_realtime`, `partial_realtime`, limitations, real-time entries)
+must use the full code. Restart `api` and `days`, and
+[compute the stored days again](#day-results) so the history is split too.
+
+A number that is neither is a conflict. The `days` service then logs an ERROR with
+`is shared by` and doesn't compute that operator's day, and the API leaves the number out and
+answers its URL with 404 and the reason. Look in the timetable where each planning number runs,
+add it to its town or to `one_line` (a new planning number of a number already in `one_line` must
+be added too), and restart `api` and `days`; `days` then computes the missing days.
+
 ### Removing one
 
 Take it out of `[api] lines`, `[[api.realtime]]` or `no_realtime`, `partial_realtime`, `[[api.limitations]]`,

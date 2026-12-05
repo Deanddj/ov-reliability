@@ -142,6 +142,10 @@ class LineOut(_Model):
     operator: str
     mode: str
     code: str
+    public_code: str = Field(description="The number riders see; `code` is the key")
+    town: str | None = Field(
+        description="Set when one public number is several lines in different towns"
+    )
     name: str
     brand: str | None
     planning_numbers: list[str]
@@ -166,6 +170,10 @@ class MetaLine(_Model):
     operator: str
     mode: str
     code: str
+    public_code: str = Field(description="The number riders see; `code` is the key")
+    town: str | None = Field(
+        description="Set when one public number is several lines in different towns"
+    )
     planning_numbers: list[str]
     realtime: bool
     limitations: list[Reason] = Field(description="Why this line's data is known to be weak")
@@ -319,6 +327,10 @@ class BusiestLineOut(_Model):
     operator: str
     mode: str
     code: str
+    public_code: str = Field(description="The number riders see; `code` is the key")
+    town: str | None = Field(
+        description="Set when one public number is several lines in different towns"
+    )
     trips: int
     departures: BlockOut
 
@@ -333,6 +345,10 @@ class BusiestResponse(_Model):
 class StopLine(_Model):
     mode: str
     code: str
+    public_code: str = Field(description="The number riders see; `code` is the key")
+    town: str | None = Field(
+        description="Set when one public number is several lines in different towns"
+    )
     direction: str | None
 
 

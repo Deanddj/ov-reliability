@@ -167,6 +167,23 @@
             "title": "Operator",
             "type": "string"
           },
+          "public_code": {
+            "description": "The number riders see; `code` is the key",
+            "title": "Public Code",
+            "type": "string"
+          },
+          "town": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when one public number is several lines in different towns",
+            "title": "Town"
+          },
           "trips": {
             "title": "Trips",
             "type": "integer"
@@ -176,6 +193,8 @@
           "operator",
           "mode",
           "code",
+          "public_code",
+          "town",
           "trips",
           "departures"
         ],
@@ -671,15 +690,34 @@
             "title": "Planning Numbers",
             "type": "array"
           },
+          "public_code": {
+            "description": "The number riders see; `code` is the key",
+            "title": "Public Code",
+            "type": "string"
+          },
           "realtime": {
             "title": "Realtime",
             "type": "boolean"
+          },
+          "town": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when one public number is several lines in different towns",
+            "title": "Town"
           }
         },
         "required": [
           "operator",
           "mode",
           "code",
+          "public_code",
+          "town",
           "name",
           "brand",
           "planning_numbers",
@@ -787,15 +825,34 @@
             "title": "Planning Numbers",
             "type": "array"
           },
+          "public_code": {
+            "description": "The number riders see; `code` is the key",
+            "title": "Public Code",
+            "type": "string"
+          },
           "realtime": {
             "title": "Realtime",
             "type": "boolean"
+          },
+          "town": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when one public number is several lines in different towns",
+            "title": "Town"
           }
         },
         "required": [
           "operator",
           "mode",
           "code",
+          "public_code",
+          "town",
           "planning_numbers",
           "realtime",
           "limitations"
@@ -974,11 +1031,30 @@
           "mode": {
             "title": "Mode",
             "type": "string"
+          },
+          "public_code": {
+            "description": "The number riders see; `code` is the key",
+            "title": "Public Code",
+            "type": "string"
+          },
+          "town": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when one public number is several lines in different towns",
+            "title": "Town"
           }
         },
         "required": [
           "mode",
           "code",
+          "public_code",
+          "town",
           "direction"
         ],
         "title": "StopLine",

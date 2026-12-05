@@ -88,6 +88,12 @@ class Conflict:
         )
 
 
+class ConflictError(ValueError):
+    def __init__(self, conflict: Conflict) -> None:
+        super().__init__(str(conflict))
+        self.conflict = conflict
+
+
 def line_planning_numbers(
     settings: ApiConfig, timetable: TimetableFile, operator: str, mode: str, code: str
 ) -> set[str]:
@@ -123,7 +129,7 @@ def plan_line(
         on_line = set().union(*by_file.values())
         for conflict in find_conflicts(settings, operator, day_files):
             if conflict.mode == mode and on_line & set(conflict.planning_numbers):
-                raise ValueError(str(conflict))
+                raise ConflictError(conflict)
         feed_numbers |= {
             number
             for timetable in day_files
@@ -281,6 +287,23 @@ def find_conflicts(
                 Conflict(operator, mode, min(public_codes), numbers_of_code, line_code=code)
             )
     return sorted(found, key=lambda conflict: (conflict.mode, conflict.public_code))
+
+
+def split_numbers(
+    settings: ApiConfig, operator: str, files: Iterable[TimetableFile]
+) -> set[tuple[str, str]]:
+    """(mode, public number) of the numbers that in these files are only lines per town."""
+    ignored = settings.ignored(operator)
+    codes: set[tuple[str, str]] = set()
+    towned: set[tuple[str, str]] = set()
+    for timetable in files:
+        for number, line in timetable.lines.items():
+            if number in ignored:
+                continue
+            codes.add((line.mode, settings.line_code(operator, number, line.public_code)))
+            if settings.town_of(operator, number) is not None:
+                towned.add((line.mode, line.public_code))
+    return towned - codes
 
 
 def served_lines(
