@@ -8,6 +8,7 @@ from ov_reliability.monitor.checks import (
     check_days,
     check_disk,
     check_feed,
+    check_lines,
     check_timetables,
     feed_day,
 )
@@ -101,6 +102,14 @@ def test_timetables_limit() -> None:
     assert check_timetables(now - limit, now, limit) is None
     assert check_timetables(now - limit - SECOND, now, limit) is not None
     assert check_timetables(None, now, limit) == "no successful check yet"
+
+
+def test_lines_name_every_served_operator() -> None:
+    body = b'{"lines": [{"operator": "htm"}, {"operator": "htm"}, {"operator": "gvb"}]}'
+    assert check_lines(body, {"htm", "gvb"}) is None
+    assert check_lines(body, {"htm", "gvb", "ret", "cxx-anf"}) == (
+        "no lines of cxx-anf, ret in /v1/lines"
+    )
 
 
 def test_disk_limit() -> None:

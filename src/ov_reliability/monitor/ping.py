@@ -25,15 +25,16 @@ class Pinger:
         )
 
 
-def fetch(url: str, timeout: float) -> None:
-    _request(url, None, timeout)
+def fetch(url: str, timeout: float) -> bytes:
+    return _request(url, None, timeout)
 
 
-def _request(url: str, data: bytes | None, timeout: float) -> None:
+def _request(url: str, data: bytes | None, timeout: float) -> bytes:
     request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            response.read()
+            body: bytes = response.read()
+            return body
     # The message must not name the URL: a ping URL contains the key.
     except http.client.HTTPException as exc:
         raise HttpError(type(exc).__name__) from None

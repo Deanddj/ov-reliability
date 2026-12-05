@@ -1,5 +1,6 @@
 """The rules of the checks: each returns None when healthy, or the reason it is not."""
 
+import json
 from collections.abc import Collection
 from datetime import date, datetime, time, timedelta
 
@@ -70,6 +71,13 @@ def check_timetables(last_check: datetime | None, now: datetime, limit: timedelt
     if now - last_check <= limit:
         return None
     return f"last successful check {_local(last_check)}"
+
+
+def check_lines(body: bytes, served: Collection[str]) -> str | None:
+    """`body` is a /v1/lines answer, which leaves out an operator it can't read (decision 165)."""
+    shown = {line["operator"] for line in json.loads(body)["lines"]}
+    missing = sorted(set(served) - shown)
+    return f"no lines of {', '.join(missing)} in /v1/lines" if missing else None
 
 
 def check_disk(free_gb: float, minimum_gb: float) -> str | None:
