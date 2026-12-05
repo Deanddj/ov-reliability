@@ -58,6 +58,8 @@ def config_data(archive_dir: Path, timetables_dir: Path | None = None) -> dict[s
             "lines": ["htm/tram/3"],
             "no_realtime": ["gvb/ferry/*"],
             "ignore_planning_numbers": ["htm/54"],
+            # The NetEx fixture has both as tram 3.
+            "one_line": ["htm/3", "htm/53"],
             "operators": {
                 "gvb": {"name": "GVB", "region": "Amsterdam"},
                 "htm": {"name": "HTM", "region": "Den Haag"},
