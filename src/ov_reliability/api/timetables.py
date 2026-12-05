@@ -10,9 +10,9 @@ from ov_reliability.timetables.netex import TimetableFile, read_header, read_tim
 from ov_reliability.timetables.plan import load_timetables
 from ov_reliability.timetables.store import INDEX_NAME
 
-# Today needed five files on 2026-12-04 (about 430 MB parsed); twelve also hold the next set
-# during a change of timetable and a few older ones for /trips (decision 142).
-MAX_FILES = 12
+# All served operators needed 16 files on 2026-12-05, about 60 MB each parsed; 24 also hold the
+# next set during a change of timetable and a few older ones for /trips (decisions 142, 166).
+MAX_FILES = 24
 
 
 class PlanCache:
