@@ -186,11 +186,12 @@ no_realtime = [
   "ebs-vpr/bus/902", "ebs-zw/bus/414",
 ]
 # Lines that report only part of their trips: the same journeys go unreported day after day, run
-# by buses that never report or by another operator (ANF 383's Venlo trips are Arriva's 25383).
+# by buses that never report or by another operator (ANF 383's Venlo trips are Arriva's 25383);
+# why ANF 4 Ede's go unreported has not been checked.
 # Their reported trips count as usual; an unreported one is unknown rather than missing, and the
-# line page says so. Rechecked over October to December 2026 (decisions 154, 158, 160).
+# line page says so. Rechecked over October to December 2026 (decisions 154, 158, 160, 163).
 partial_realtime = [
-  "cxx-anf/bus/4", "cxx-anf/bus/27", "cxx-anf/bus/29", "cxx-anf/bus/42", "cxx-anf/bus/58",
+  "cxx-anf/bus/4-ede", "cxx-anf/bus/27", "cxx-anf/bus/29", "cxx-anf/bus/42", "cxx-anf/bus/58",
   "cxx-anf/bus/83", "cxx-anf/bus/85", "cxx-anf/bus/383", "cxx-anf/bus/410",
   "cxx-nhn/bus/33", "cxx-nhn/bus/123", "cxx-nhn/bus/153", "cxx-nhn/bus/162", "cxx-nhn/bus/408",
   "ebs-hgl-str/bus/33", "ebs-hgl-str/bus/53", "ebs-zw/bus/67",
@@ -217,17 +218,18 @@ ignore_planning_numbers = [
   "cxx-anf/X961", "cxx-anf/X963", "cxx-anf/X968", "cxx-anf/X969",
   "cxx-nhn/H928", "cxx-nhn/H964", "cxx-nhn/H967",
   "ebs-hgl-str/3901", "ebs-vpr/2903",
-  # Not on-demand: Transdev ANF's 1-5, 7-9, 11 and 12 are each a different line in Arnhem (A),
-  # Ede (E) and Nijmegen (X) under one public number, which the API can't tell apart yet, so
-  # they are left out until it can (decision 156).
-  "cxx-anf/A001", "cxx-anf/E001", "cxx-anf/X001", "cxx-anf/A002", "cxx-anf/E002", "cxx-anf/X002",
-  "cxx-anf/A003", "cxx-anf/E003", "cxx-anf/X003", "cxx-anf/A004", "cxx-anf/E004", "cxx-anf/X004",
-  "cxx-anf/A005", "cxx-anf/X005", "cxx-anf/A007", "cxx-anf/X007", "cxx-anf/A008", "cxx-anf/X008",
-  "cxx-anf/A009", "cxx-anf/X009", "cxx-anf/A011", "cxx-anf/X011", "cxx-anf/A012", "cxx-anf/X012",
 ]
 # These share a public number but are one line: U-OV 3 is one loop both ways, and HTM 42, 48
 # and 96 are variants of trams 2 and 19.
 one_line = ["uov/U003", "uov/U103", "htm/2", "htm/42", "htm/48", "htm/19", "htm/96"]
+
+# Transdev ANF's 1-5, 7-9, 11 and 12 are each a different line per town under one public number,
+# so each town is a line of its own, such as cxx-anf/bus/1-ede (decisions 156, 161, 162).
+# X004 (Lent) and X007 (Ubbergen) are Nijmegen town lines.
+[api.towns.cxx-anf]
+Arnhem = ["A001", "A002", "A003", "A004", "A005", "A007", "A008", "A009", "A011", "A012"]
+Ede = ["E001", "E002", "E003", "E004"]
+Nijmegen = ["X001", "X002", "X003", "X004", "X005", "X007", "X008", "X009", "X011", "X012"]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
 [[api.limitations]]

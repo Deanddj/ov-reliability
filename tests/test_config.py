@@ -76,7 +76,20 @@ def test_repository_config_is_valid() -> None:
     # Decision 154, 160: Arriva runs part of ANF 383 unreported; Texelhopper is on demand.
     assert not api.silence_is_missing("cxx-anf", "bus", "383")
     assert api.realtime_for("cxx-anf", "bus", "383") is not None
-    assert api.realtime_for("cxx-anf", "bus", "1") is not None
+    assert api.realtime_for("cxx-anf", "bus", "1-ede") is not None
+    # Decisions 161-163: ANF's shared numbers are a line per town; only 4 Ede is partly reported.
+    assert api.line_code("cxx-anf", "E001", "1") == "1-ede"
+    assert api.line_code("cxx-anf", "X007", "7") == "7-nijmegen"
+    towns = api.towns["cxx-anf"]
+    assert {town: len(numbers) for town, numbers in towns.items()} == {
+        "Arnhem": 10,
+        "Ede": 4,
+        "Nijmegen": 10,
+    }
+    assert not api.ignored("cxx-anf") & {n for numbers in towns.values() for n in numbers}
+    assert not api.silence_is_missing("cxx-anf", "bus", "4-ede")
+    assert api.silence_is_missing("cxx-anf", "bus", "4-arnhem")
+    assert api.silence_is_missing("cxx-anf", "bus", "4-nijmegen")
     assert "H928" in api.ignored("cxx-nhn")
     # Decision 158: silent EBS lines, on-demand hoppers.
     assert api.timetables_of("ebs-zw") == ("ebs", frozenset({"ZW"}))
