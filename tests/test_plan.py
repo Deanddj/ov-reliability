@@ -24,7 +24,9 @@ from ov_reliability.timetables.plan import (
     LineName,
     NoTimetableError,
     PlannedStop,
+    PlannedTrip,
     choose_files,
+    line_numbers,
     load_plan,
     load_timetables,
     planned_trips,
@@ -61,8 +63,12 @@ def header(
     )
 
 
+def trips_of(files: list[TimetableFile], line: LineName, day: date) -> list[PlannedTrip]:
+    return planned_trips(files, line.operator, lambda t: line_numbers(t, line), day)
+
+
 def test_trips_of_a_line_on_a_day(tmp_path: Path) -> None:
-    trips = planned_trips([read_timetable(write_netex(tmp_path))], TRAM_3, SUNDAY)
+    trips = trips_of([read_timetable(write_netex(tmp_path))], TRAM_3, SUNDAY)
     # 3003 has DepartureDayOffset 1: Monday 00:10 belongs to Sunday's operating day.
     assert [(t.planning_number, t.journey_number) for t in trips] == [
         ("3", 3004),
@@ -85,17 +91,17 @@ def test_trips_of_a_line_on_a_day(tmp_path: Path) -> None:
 
 def test_other_line_and_empty_day(tmp_path: Path) -> None:
     timetable = read_timetable(write_netex(tmp_path))
-    trips = planned_trips([timetable], LineName("htm", "tram", "4"), SUNDAY)
+    trips = trips_of([timetable], LineName("htm", "tram", "4"), SUNDAY)
     assert [(t.journey_number, t.direction, t.destination) for t in trips] == [(4001, None, None)]
-    assert planned_trips([timetable], TRAM_3, date(2026, 10, 12)) == []
-    assert planned_trips([timetable], LineName("htm", "bus", "3"), SUNDAY) == []
+    assert trips_of([timetable], TRAM_3, date(2026, 10, 12)) == []
+    assert trips_of([timetable], LineName("htm", "bus", "3"), SUNDAY) == []
 
 
 def test_planning_number_in_two_files_is_an_error(tmp_path: Path) -> None:
     timetable = read_timetable(write_netex(tmp_path))
     other = replace(timetable, header=replace(timetable.header, file_name="other.xml.gz"))
     with pytest.raises(TimetableError, match="planning number 3 is also in"):
-        planned_trips([timetable, other], TRAM_3, SUNDAY)
+        trips_of([timetable, other], TRAM_3, SUNDAY)
 
 
 def test_corrected_starts_are_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -107,7 +113,7 @@ def test_corrected_starts_are_logged(caplog: pytest.LogCaptureFixture) -> None:
     )
     timetable = TimetableFile(header(valid=(5, 31)), LINES, (profile,), journeys)
     with caplog.at_level(logging.WARNING):
-        trips = planned_trips([timetable], TRAM_3, clock_change)
+        trips = trips_of([timetable], TRAM_3, clock_change)
     assert [t.start for t in trips] == [utc(25, 0, 30), utc(25, 2, 0)]
     assert "1 trips on 2026-10-25 start in a clock-change hour" in caplog.text
 
@@ -141,7 +147,7 @@ def timetables(draw: st.DrawFn) -> TimetableFile:
 
 @given(timetable=timetables(), day=st.sampled_from(DAYS))
 def test_trip_properties(timetable: TimetableFile, day: date) -> None:
-    trips = planned_trips([timetable], TRAM_3, day)
+    trips = trips_of([timetable], TRAM_3, day)
     for trip in trips:
         start, _ = to_utc(day, 0, 0)
         assert trip.start == trip.stops[0].arrival >= start

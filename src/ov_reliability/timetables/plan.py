@@ -96,13 +96,19 @@ def line_numbers(timetable: TimetableFile, line: LineName) -> set[str]:
     }
 
 
-def planned_trips(files: Iterable[TimetableFile], line: LineName, day: date) -> list[PlannedTrip]:
+def planned_trips(
+    files: Iterable[TimetableFile],
+    operator: str,
+    numbers: Callable[[TimetableFile], set[str]],
+    day: date,
+) -> list[PlannedTrip]:
+    """The trips on `day` of the planning numbers that `numbers` picks from each file."""
     trips: list[PlannedTrip] = []
     found_in: dict[str, str] = {}
     for timetable in files:
         file_name = timetable.header.file_name
-        numbers = line_numbers(timetable, line)
-        for number in sorted(numbers):
+        picked = numbers(timetable)
+        for number in sorted(picked):
             if number in found_in:
                 raise TimetableError(
                     file_name, f"planning number {number} is also in {found_in[number]}"
@@ -110,7 +116,7 @@ def planned_trips(files: Iterable[TimetableFile], line: LineName, day: date) -> 
             found_in[number] = file_name
         corrected = 0
         for journey in timetable.journeys:
-            if journey.planning_number not in numbers or day not in journey.days:
+            if journey.planning_number not in picked or day not in journey.days:
                 continue
             start, was_corrected = to_utc(day, journey.start_day_offset, journey.start_clock)
             corrected += was_corrected
@@ -118,7 +124,7 @@ def planned_trips(files: Iterable[TimetableFile], line: LineName, day: date) -> 
             line_info = timetable.lines[journey.planning_number]
             trips.append(
                 PlannedTrip(
-                    data_owner=line.operator.upper(),
+                    data_owner=operator.upper(),
                     planning_number=journey.planning_number,
                     public_code=line_info.public_code,
                     mode=line_info.mode,
@@ -191,7 +197,7 @@ def load_timetables(
 
 def load_plan(timetables_dir: Path, line: LineName, day: date) -> Plan:
     files = load_timetables(timetables_dir, line.operator, day)
-    trips = planned_trips(files, line, day)
+    trips = planned_trips(files, line.operator, lambda t: line_numbers(t, line), day)
     return Plan(tuple(f.header.file_name for f in files), tuple(trips))
 
 
