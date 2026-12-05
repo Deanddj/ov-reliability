@@ -218,6 +218,8 @@ ignore_planning_numbers = [
   "cxx-anf/X961", "cxx-anf/X963", "cxx-anf/X968", "cxx-anf/X969",
   "cxx-nhn/H928", "cxx-nhn/H964", "cxx-nhn/H967",
   "ebs-hgl-str/3901", "ebs-vpr/2903",
+  # A temporary Mook loop that used public number 5 beside ANF's town lines until 18 November.
+  "cxx-anf/X905",
 ]
 # These share a public number but are one line: U-OV 3 is one loop both ways, and HTM 42, 48
 # and 96 are variants of trams 2 and 19.
