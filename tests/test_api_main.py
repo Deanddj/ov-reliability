@@ -13,7 +13,7 @@ REPO_CONFIG = (Path(__file__).parents[1] / "config.toml").read_text(encoding="ut
 SERVED = """lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
   "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-nhn/*/*",
-  "cxx-sre/*/*", "cxx-zld/*/*",
+  "cxx-sre/*/*", "cxx-zld/*/*", "ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*",
 ]"""
 
 
