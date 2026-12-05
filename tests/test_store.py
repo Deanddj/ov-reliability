@@ -247,3 +247,22 @@ def test_write_rows_stores_trips_only(database: psycopg.Connection) -> None:
     assert len(stored["trips_seen"]) == 1
     assert not stored["recorder_markers"] and not stored["load_progress"]
     assert not stored["bad_messages"]
+
+
+def test_first_received_row_wins_within_a_batch(database: psycopg.Connection) -> None:
+    # The hypothesis example that found it: sorting a batch by key alone put the later copy first.
+    stop = Event(kind="ARRIVAL", journey=1, stop="A", punctuality="0")
+    late = Event(journey=2, stop="B", punctuality="60")
+    early = Event(journey=2, stop="B", punctuality="0")
+    cancel = "2026-10-09T09:00:00+02:00", "CANCEL"
+    records: list[Record] = [
+        Message(T, "/RIG/KV6posinfo", kv6_message([late, stop, stop])),
+        Message(T, "/RIG/KV17cvlinfo", kv17_message(Journey(), [cancel])),
+        Message(T, "/RIG/KV6posinfo", kv6_message([stop, stop])),
+        Message(T + timedelta(minutes=1), "/RIG/KV6posinfo", kv6_message([stop, stop, early])),
+        Message(T + timedelta(minutes=1), "/RIG/KV17cvlinfo", kv17_message(Journey(), [cancel])),
+    ]
+    write_rows(database, build_batch(records, ["HTM"], TODAY, 90, None))
+    stored = contents(database)
+    assert [row[9] for row in stored["stop_events"] if row[5] == "B"] == [60]
+    assert [row[9] for row in stored["journey_mutations"]] == [T]
