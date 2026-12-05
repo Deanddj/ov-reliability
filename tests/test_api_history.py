@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -9,7 +10,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from netexfile import NAME, SMALL, index_line, write_netex
-from test_api import OFFSET, api_settings, get, key, local
+from test_api import OFFSET, api_settings, get, key, local, wait_for
 from test_queries import store as store_batch
 
 from ov_reliability.api.app import create_app
@@ -428,3 +429,31 @@ def test_stops_are_kept_until_the_stored_days_change(
     write(database, stored(2, earlier, ("A", "C")), day=earlier)
     assert [stop["name"] for stop in get(api, "/v1/stops")["stops"]] == ["A", "B", "C"]
     assert len(reads) == 2
+
+
+def test_the_home_page_answers_are_built_before_a_visitor_asks(
+    database: psycopg.Connection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    write_netex(tmp_path)
+    (tmp_path / "index.jsonl").write_text(index_line(f"htm/{NAME}"))
+    monkeypatch.setattr("ov_reliability.api.app.WARM_EVERY", timedelta(milliseconds=10))
+    caplog.set_level(logging.INFO, "ov_reliability.api")
+    write_lines(database, tram_3=(stored(1), stored(2)), tram_4=(stored(3),))
+    patterns = counted(monkeypatch, "stop_patterns")
+    trips = counted(monkeypatch, "day_trips")
+    with client_for(database, tmp_path, default_limits=[-60, 60]) as api:
+        wait_for(lambda: "Stored days ready in" in caplog.text)
+        built = len(trips)
+        assert len(patterns) == 1
+        get(api, "/v1/stops")
+        # The website asks with the configured limits.
+        get(api, "/v1/busiest", limits="-60,60")
+        get(api, TRAM3, limits="-60,60")
+        get(api, "/v1/lines/htm/tram/4/history")
+        assert len(patterns) == 1
+        assert len(trips) == built
+        write_lines(database, day=DAY - timedelta(days=1), tram_3=(stored(4),))
+        wait_for(lambda: len(patterns) == 2)

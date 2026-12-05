@@ -135,11 +135,15 @@ def create_app(
         return kept_lines.get((today, plans.index_version()), lambda: _lines(today))
 
     def warm_up(stop: Event) -> None:
-        """Parses today's timetables before a visitor asks, by building the /v1/lines answer.
+        """Builds the slow answers before a visitor asks, so a visitor gets a kept one.
 
-        Parsing them took 30 s on 2026-12-04; the api keeps answering meanwhile (decision 142).
+        Today's timetables, by building the /v1/lines answer: parsing them took 30 s on
+        2026-12-04 (decision 142). After the stored days change: /v1/stops, /v1/busiest and the
+        history of each of the busiest lines, as the home page asks for them (decision 159).
+        The api keeps answering meanwhile.
         """
         done = None
+        warmed = None
         while True:
             today = clock().astimezone(LOCAL).date()
             key = (today, plans.index_version())
@@ -152,6 +156,19 @@ def create_app(
                     # The thread must outlive a bad file; a visitor gets the same error loudly.
                     log.exception("Cannot read the timetables of %s", today)
                 done = key
+            try:
+                with connect() as store:
+                    version = store.days_version(date.min, date.max)
+                if version != warmed:
+                    warmed = version
+                    started = monotonic()
+                    stops()
+                    for line in busiest().lines:
+                        line_history(line.operator, line.mode, line.code)
+                    log.info("Stored days ready in %.1f s", monotonic() - started)
+            except Exception:
+                # As above: a visitor asking for the same answer gets the error.
+                log.exception("Cannot build the answers of the stored days")
             if stop.wait(WARM_EVERY.total_seconds()):
                 return
 
@@ -214,7 +231,10 @@ def create_app(
         between: Annotated[str | None, Query(description="local time, like 07:00-09:30")] = None,
         from_stop: str | None = None,
         to_stop: str | None = None,
-        limits: Annotated[str | None, Query(description="seconds, like -60,60,180")] = None,
+        limits: Annotated[
+            str | None,
+            Query(description="seconds, like -60,60,180; the configured default if left out"),
+        ] = None,
     ) -> HistoryResponse:
         # Postgres has no text with a NUL, and "*" in the settings matches any code.
         if not settings.serves(operator, mode, code) or "\0" in mode + code:
@@ -232,7 +252,7 @@ def create_app(
                 direction,
                 from_stop,
                 to_stop,
-                render.parse_limits(limits),
+                render.parse_limits(limits, settings.default_limits),
             )
         except RangeError as exc:
             raise HTTPException(422, str(exc)) from None
@@ -297,10 +317,13 @@ def create_app(
 
     @app.get("/v1/busiest")
     def busiest(
-        limits: Annotated[str | None, Query(description="seconds, like -60,60,180")] = None,
+        limits: Annotated[
+            str | None,
+            Query(description="seconds, like -60,60,180; the configured default if left out"),
+        ] = None,
     ) -> BusiestResponse:
         try:
-            wanted = render.parse_limits(limits)
+            wanted = render.parse_limits(limits, settings.default_limits)
         except RangeError as exc:
             raise HTTPException(422, str(exc)) from None
         last = latest_finished(clock(), compute_after)

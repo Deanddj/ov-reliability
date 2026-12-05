@@ -157,6 +157,8 @@ missing_after_minutes = 15
 feed_gap_minutes = 30
 # How many lines /v1/busiest lists, over all operators.
 busiest_lines = 10
+# Delay bands in seconds for /history and /busiest when a caller gives none; the website uses these.
+default_limits = [-60, 60, 180, 300]
 # Lines the API serves, as "operator/mode/code". "*" matches any mode or code.
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",

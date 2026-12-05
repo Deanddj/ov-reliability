@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ov_reliability.config import Reason
+from ov_reliability.config import MAX_LIMITS, Reason
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import DirectionHistory
 from ov_reliability.stats.stops import stop_name
@@ -67,7 +67,6 @@ def _parse_time(name: str, value: str) -> datetime:
 _WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _BETWEEN = re.compile(r"(\d\d:\d\d)-(\d\d:\d\d)")
 _LIMIT = re.compile(r"[+-]?[0-9]{1,6}")
-MAX_LIMITS = 10
 
 
 def parse_days(
@@ -111,9 +110,9 @@ def parse_between(value: str | None) -> tuple[time, time] | None:
     return start, end
 
 
-def parse_limits(value: str | None) -> tuple[int, ...]:
+def parse_limits(value: str | None, default: tuple[int, ...]) -> tuple[int, ...]:
     if value is None:
-        return ()
+        return default
     parts = value.split(",")
     if not all(_LIMIT.fullmatch(part) for part in parts):
         raise RangeError(f"limits is not a list of seconds: {value!r}")

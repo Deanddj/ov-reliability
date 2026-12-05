@@ -407,6 +407,8 @@ def test_bad_ignored_planning_numbers_are_refused(entry: object) -> None:
         ("missing_after_minutes", 0),
         ("feed_gap_minutes", 0),
         ("busiest_lines", 0),
+        ("default_limits", [60, -60]),
+        ("default_limits", list(range(11))),
         ("lines", []),
         ("unexpected", 1),
     ],
