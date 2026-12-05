@@ -225,6 +225,9 @@ ignore_planning_numbers = [
   "cxx-anf/A005", "cxx-anf/X005", "cxx-anf/A007", "cxx-anf/X007", "cxx-anf/A008", "cxx-anf/X008",
   "cxx-anf/A009", "cxx-anf/X009", "cxx-anf/A011", "cxx-anf/X011", "cxx-anf/A012", "cxx-anf/X012",
 ]
+# These share a public number but are one line: U-OV 3 is one loop both ways, and HTM 42, 48
+# and 96 are variants of trams 2 and 19.
+one_line = ["uov/U003", "uov/U103", "htm/2", "htm/42", "htm/48", "htm/19", "htm/96"]
 
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
 [[api.limitations]]
