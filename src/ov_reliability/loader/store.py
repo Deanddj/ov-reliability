@@ -109,29 +109,32 @@ def write_rows(conn: psycopg.Connection, batch: Batch) -> None:
 
 
 def _write_trip_rows(conn: psycopg.Connection, cur: psycopg.Cursor[Any], batch: Batch) -> None:
-    # Every insert goes in key order, so two writers storing the same trips can't deadlock.
+    # Every insert goes in key order, so two writers storing the same trips can't deadlock. Only
+    # the first row received per key is copied: a sort by key leaves later copies in any order.
     ensure_partitions(conn, batch.days)
     if batch.events:
         cur.execute("CREATE TEMP TABLE new_stop_events (LIKE stop_events) ON COMMIT DROP")
+        written: set[tuple[Any, ...]] = set()
         with cur.copy("COPY new_stop_events FROM STDIN") as copy:
             for e, source in batch.events:
                 t = e.trip
-                copy.write_row(
-                    (
-                        t.operating_day,
-                        t.data_owner,
-                        t.planning_number,
-                        t.journey_number,
-                        t.reinforcement,
-                        e.stop_code,
-                        e.passage,
-                        e.event,
-                        e.event_at,
-                        e.punctuality,
-                        e.received_at,
-                        source,
-                    )
+                row = (
+                    t.operating_day,
+                    t.data_owner,
+                    t.planning_number,
+                    t.journey_number,
+                    t.reinforcement,
+                    e.stop_code,
+                    e.passage,
+                    e.event,
+                    e.event_at,
+                    e.punctuality,
+                    e.received_at,
+                    source,
                 )
+                if row[:9] not in written:
+                    written.add(row[:9])
+                    copy.write_row(row)
         cur.execute(
             "INSERT INTO stop_events SELECT * FROM new_stop_events"
             " ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9 ON CONFLICT DO NOTHING"
@@ -166,24 +169,26 @@ def _write_trip_rows(conn: psycopg.Connection, cur: psycopg.Cursor[Any], batch: 
         cur.execute(
             "CREATE TEMP TABLE new_journey_mutations (LIKE journey_mutations) ON COMMIT DROP"
         )
+        written = set()
         with cur.copy("COPY new_journey_mutations FROM STDIN") as copy:
             for m, source in batch.mutations:
                 t = m.trip
-                copy.write_row(
-                    (
-                        t.operating_day,
-                        t.data_owner,
-                        t.planning_number,
-                        t.journey_number,
-                        t.reinforcement,
-                        m.mutation,
-                        m.stop_code,
-                        m.passage,
-                        m.mutated_at,
-                        m.received_at,
-                        source,
-                    )
+                change: tuple[Any, ...] = (
+                    t.operating_day,
+                    t.data_owner,
+                    t.planning_number,
+                    t.journey_number,
+                    t.reinforcement,
+                    m.mutation,
+                    m.stop_code,
+                    m.passage,
+                    m.mutated_at,
+                    m.received_at,
+                    source,
                 )
+                if change[:9] not in written:
+                    written.add(change[:9])
+                    copy.write_row(change)
         cur.execute(
             "INSERT INTO journey_mutations SELECT * FROM new_journey_mutations"
             " ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9 ON CONFLICT DO NOTHING"
