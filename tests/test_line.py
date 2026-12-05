@@ -39,6 +39,8 @@ def settings(**changes: Any) -> ApiConfig:
         no_realtime=[f"{name}/*/*" for name in names],
         realtime=[],
         operators={name: {"name": name, "region": name} for name in names},
+        # The shared test config names htm, which not every case serves.
+        one_line=[],
     )
     data.update(changes)
     return ApiConfig.model_validate(data)
@@ -212,7 +214,7 @@ def test_every_served_number_is_in_exactly_one_line(
             grouped_towns.setdefault(town, []).append(number)
     api = settings(
         towns={"htm": grouped_towns},
-        one_line=[f"htm/{number}" for number in one_line],
+        one_line=[f"htm/{number}" for number in one_line - ignored - towns.keys()],
         ignore_planning_numbers=[f"htm/{number}" for number in ignored],
     )
     file = timetable(publics)
