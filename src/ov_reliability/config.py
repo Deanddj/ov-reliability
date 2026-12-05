@@ -189,7 +189,8 @@ class LinePattern:
 
 type LinePatterns = tuple[Annotated[LinePattern, BeforeValidator(LinePattern.parse)], ...]
 
-PLANNING_NUMBER = re.compile(r"^([a-z0-9-]+)/([^/\s]+)$")
+NUMBER = re.compile(r"[^/\s]+")
+PLANNING_NUMBER = re.compile(rf"^([a-z0-9-]+)/({NUMBER.pattern})$")
 
 
 def town_slug(town: str) -> str:
@@ -335,6 +336,16 @@ class ApiConfig(_Section):
         return self
 
     @model_validator(mode="after")
+    def _check_one_line(self) -> Self:
+        served = {line.operator for line in self.lines}
+        for operator, number in self.one_line:
+            if operator not in served:
+                raise ValueError(f"one_line entry of unserved operator {operator!r}")
+            if number in self.ignored(operator):
+                raise ValueError(f"{operator}/{number} is in one_line and ignored")
+        return self
+
+    @model_validator(mode="after")
     def _check_towns(self) -> Self:
         served = {line.operator for line in self.lines}
         for operator, towns in self.towns.items():
@@ -354,6 +365,12 @@ class ApiConfig(_Section):
                     )
                 slugs[slug] = town
                 for number in numbers:
+                    if not NUMBER.fullmatch(number):
+                        raise ValueError(
+                            f"{operator} town {town!r}: {number!r} is not a planning number"
+                        )
+                    if self.is_one_line(operator, number):
+                        raise ValueError(f"{operator}/{number} of town {town!r} is in one_line")
                     if number in ignored:
                         raise ValueError(f"{operator}/{number} of town {town!r} is ignored")
                     other = town_by_number.setdefault(number, town)

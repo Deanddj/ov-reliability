@@ -158,6 +158,7 @@ ANF_SETTINGS: dict[str, Any] = {
     "lines": ["cxx-anf/*/*"],
     "no_realtime": ["cxx-anf/*/*"],
     "realtime": [],
+    "one_line": [],
     "operators": {"cxx-anf": {"name": "Transdev", "region": "Arnhem"}},
     "towns": {"cxx-anf": {"Arnhem": ["A001"], "Ede": ["E001"], "Nijmegen": ["X001"]}},
 }
@@ -321,6 +322,7 @@ def test_an_operator_can_be_part_of_another(timetables: Path) -> None:
             "haag": {"name": "HTM", "region": "Den Haag", "timetables": "htm", "series": ["Rail"]}
         },
         ignore_planning_numbers=["haag/53"],
+        one_line=[],
         realtime=[{"lines": ["haag/*/*"], "recorder": "collector", "topics": ["/RIG/"]}],
     )
     lines = get(test_client, "/v1/lines")["lines"]
@@ -417,7 +419,7 @@ def test_warm_up_outlives_a_missing_timetable(
 
 
 def test_lines_leave_out_ignored_planning_numbers(timetables: Path) -> None:
-    body = get(client(timetables, ignore_planning_numbers=["htm/53"]), "/v1/lines")
+    body = get(client(timetables, ignore_planning_numbers=["htm/53"], one_line=[]), "/v1/lines")
     assert body["lines"][0]["planning_numbers"] == ["3"]
 
 
@@ -591,7 +593,7 @@ def test_ignored_planning_number_runs_as_unplanned(timetables: Path) -> None:
         observed={key(53001, "53"): Observations(seen=(local(7, 7, 0), local(7, 7, 5)))}
     )
     body = get(
-        client(timetables, store, ignore_planning_numbers=["htm/53"]),
+        client(timetables, store, ignore_planning_numbers=["htm/53"], one_line=[]),
         "/v1/lines/htm/tram/3/trips",
     )
     assert body["meta"]["line"]["planning_numbers"] == ["3"]

@@ -224,7 +224,10 @@ the ones whose sections changed.
 The services refuse to start on a configuration that doesn't add up: a served line without a
 real-time source or a `no_realtime` entry (or with both), overlapping real-time entries, a
 served operator without an `[api.operators]` entry, an operator whose timetables aren't archived, a limitation or partly reported line that isn't served, a line both partly reported and in `no_realtime`, or a served
-line that isn't in exactly one feed.
+line that isn't in exactly one feed. They also refuse a `one_line` entry or a town for an
+operator that isn't served or for an ignored planning number, a planning number with both a town
+and a `one_line` entry or under two towns, and a town's planning number written as anything but
+the number itself.
 
 ### Adding an operator or region
 

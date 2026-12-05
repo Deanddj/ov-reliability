@@ -592,6 +592,31 @@ def test_refuses_a_town_that_cannot_be_part_of_a_code(town: str) -> None:
         _with_towns({"cxx-anf": {town: ["A001"]}})
 
 
+def test_refuses_a_planning_number_with_a_town_and_in_one_line() -> None:
+    message = "cxx-anf/A001 of town 'Arnhem' is in one_line"
+    with pytest.raises(ValidationError, match=message):
+        _with_towns(TOWNS, one_line=["cxx-anf/A001"])
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ("ret/1", "one_line entry of unserved operator 'ret'"),
+        ("htm/54", "htm/54 is in one_line and ignored"),
+    ],
+)
+def test_refuses_a_one_line_entry_that_cannot_apply(entry: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        _with_towns({}, one_line=[entry], ignore_planning_numbers=["htm/54"])
+
+
+@pytest.mark.parametrize("number", ["cxx-anf/A001", "A001 ", "A001\n", "A 001", ""])
+def test_refuses_a_town_number_that_is_not_a_plain_planning_number(number: str) -> None:
+    message = f"cxx-anf town 'Arnhem': {number!r} is not a planning number"
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        _with_towns({"cxx-anf": {"Arnhem": [number]}})
+
+
 def test_overlapping_realtime_entries_are_refused() -> None:
     data = _api()
     data["realtime"].append(
