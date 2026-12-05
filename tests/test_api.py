@@ -410,12 +410,43 @@ def test_lines_are_built_at_startup_and_after_a_new_file(
     assert "Timetables of 2026-10-07 ready in" in caplog.text
 
 
+HTM_AND_RET: dict[str, Any] = {
+    "lines": ["htm/tram/*", "ret/*/*"],
+    "realtime": [{"lines": ["htm/*/*", "ret/*/*"], "recorder": "collector", "topics": ["/R"]}],
+}
+
+
+def test_lines_leave_out_an_operator_whose_timetable_cannot_be_read(
+    timetables: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = "NeTEx_RET_ALL_20261001_20261031_new.xml.gz"
+    (timetables / "ret").mkdir()
+    (timetables / "ret" / broken).write_bytes(b"not gzip")
+    with (timetables / "index.jsonl").open("a") as index:
+        index.write(index_line(f"ret/{broken}", "ret"))
+    test_client = client(timetables, **HTM_AND_RET)
+    for _ in range(2):
+        body = get(test_client, "/v1/lines")
+        assert {line["operator"] for line in body["lines"]} == {"htm"}
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == ["Cannot read the timetables of ret"]
+
+
+def test_lines_leave_out_an_operator_without_a_timetable_for_today(
+    timetables: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    body = get(client(timetables, **HTM_AND_RET), "/v1/lines")
+    assert {line["operator"] for line in body["lines"]} == {"htm"}
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == ["Left out of /v1/lines: no timetable file of ret covers 2026-10-07"]
+
+
 def test_warm_up_outlives_a_missing_timetable(
     timetables: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     later = datetime(2026, 12, 7, 8, 0, tzinfo=LOCAL)
     with TestClient(make_app(timetables, now=later)):
-        wait_for(lambda: "Cannot read the timetables of 2026-12-07" in caplog.text)
+        wait_for(lambda: "no timetable file of htm covers 2026-12-07" in caplog.text)
 
 
 def test_lines_leave_out_ignored_planning_numbers(timetables: Path) -> None:

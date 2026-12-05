@@ -259,10 +259,18 @@ def create_app(
     def _lines(today: date) -> LinesResponse:
         found: list[LineOut] = []
         for operator in sorted({pattern.operator for pattern in settings.lines}):
-            files = _timetables(plans, settings.timetables_of(operator), today)
+            # Logs what is left out, once per load of the timetables. One operator's bad file
+            # must not take the other operators' lines with it; the monitor reports a left-out
+            # operator (decision 165).
+            if refusals(operator) is None:
+                continue
+            source, series = settings.timetables_of(operator)
+            try:
+                files = plans.timetables(source, today, series)
+            except NoTimetableError as exc:
+                log.error("Left out of /v1/lines: %s", exc)
+                continue
             grouped = served_lines(settings, operator, files)
-            # Logs what is left out, once per load of the timetables.
-            refusals(operator)
             for (mode, code), by_number in grouped.items():
                 numbers = sorted(by_number)
                 first = by_number[numbers[0]]
