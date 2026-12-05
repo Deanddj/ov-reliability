@@ -889,7 +889,8 @@
       "Reason": {
         "enum": [
           "event_service",
-          "unreliable_vehicles"
+          "unreliable_vehicles",
+          "partly_reported"
         ],
         "type": "string"
       },

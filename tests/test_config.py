@@ -73,13 +73,15 @@ def test_repository_config_is_valid() -> None:
     assert api.realtime_for("cxx-hlm-ijm", "bus", "4") is None
     assert api.timetables_of("cxx-zld") == ("cxx", frozenset({"ZLD"}))
     assert api.ignored("cxx-gooi") == {"F506"}
-    # Decision 154: Arriva runs part of ANF 383 unreported; Texelhopper is on demand.
-    assert api.realtime_for("cxx-anf", "bus", "383") is None
+    # Decision 154, 160: Arriva runs part of ANF 383 unreported; Texelhopper is on demand.
+    assert not api.silence_is_missing("cxx-anf", "bus", "383")
+    assert api.realtime_for("cxx-anf", "bus", "383") is not None
     assert api.realtime_for("cxx-anf", "bus", "1") is not None
     assert "H928" in api.ignored("cxx-nhn")
     # Decision 158: silent EBS lines, on-demand hoppers.
     assert api.timetables_of("ebs-zw") == ("ebs", frozenset({"ZW"}))
-    assert api.realtime_for("ebs-zw", "bus", "67") is None
+    assert not api.silence_is_missing("ebs-zw", "bus", "67")
+    assert api.realtime_for("ebs-zw", "bus", "414") is None
     assert api.realtime_for("ebs-zw", "bus", "305") is not None
     assert api.ignored("ebs-vpr") == {"2903"}
     sneltram = api.realtime_for("uov", "tram", "20")
@@ -480,6 +482,30 @@ def test_a_limitation_of_an_unserved_line_is_refused() -> None:
     entry = {"reason": "event_service", "lines": ["gvb/tram/5"]}
     with pytest.raises(ValidationError, match="gvb/tram/5 is not served"):
         ApiConfig.model_validate(_api(lines=["htm/*/*"], limitations=[entry]))
+
+
+def test_a_partly_reported_line_has_realtime_and_names_it() -> None:
+    api = ApiConfig.model_validate(_api(lines=["htm/*/*"], partial_realtime=["htm/bus/*"]))
+    assert api.realtime_for("htm", "bus", "21") is not None
+    assert not api.silence_is_missing("htm", "bus", "21")
+    assert api.silence_is_missing("htm", "tram", "3")
+    assert api.limitations_for("htm", "bus", "21") == ["partly_reported"]
+    assert api.limitations_for("htm", "tram", "3") == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"partial_realtime": ["htm/bus/*"]}, "htm/bus/* is not served"),
+        (
+            {"lines": ["htm/*/*"], "no_realtime": ["htm/bus/*"], "partial_realtime": ["htm/bus/1"]},
+            "htm/bus/1 is partly reported and in no_realtime",
+        ),
+    ],
+)
+def test_a_wrong_partly_reported_line_is_refused(changes: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        ApiConfig.model_validate(_api(**changes))
 
 
 def test_overlapping_realtime_entries_are_refused() -> None:

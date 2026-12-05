@@ -705,3 +705,14 @@ def test_openapi_snapshot(timetables: Path) -> None:
     # A change to the contract fails here until the snapshot is updated in the same change.
     found = make_app(timetables).openapi()
     assert found == json.loads((FIXTURES / "openapi.json").read_text(encoding="utf-8"))
+
+
+def test_a_partly_reported_line_shows_reported_trips_and_never_missing(timetables: Path) -> None:
+    body = get(client(timetables, partial_realtime=["htm/tram/3"]), "/v1/lines/htm/tram/3/trips")
+    assert body["meta"]["line"]["realtime"] is True
+    assert body["meta"]["line"]["limitations"] == ["partly_reported"]
+    assert [(t["journey_number"], t["status"]) for t in body["trips"]] == [(53001, "unknown")]
+    store = FakeStore(observed={key(53001, "53"): Observations(seen=(local(7, 7, 0),) * 2)})
+    reported = client(timetables, store, partial_realtime=["htm/tram/3"])
+    body = get(reported, "/v1/lines/htm/tram/3/trips")
+    assert [(t["journey_number"], t["status"]) for t in body["trips"]] == [(53001, "ran")]

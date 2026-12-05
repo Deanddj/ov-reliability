@@ -86,7 +86,7 @@ def build(
     now: datetime = NOW,
     start: datetime = EARLY,
     end: datetime = NOW,
-    realtime: bool = True,
+    silence_is_missing: bool = True,
     unplaced: dict[TripKey, Observations] | None = None,
 ) -> list[Trip]:
     return build_trips(
@@ -98,7 +98,7 @@ def build(
         start,
         end,
         MISSING_AFTER,
-        realtime,
+        silence_is_missing,
         unplaced,
     )
 
@@ -232,8 +232,8 @@ def test_not_yet_due() -> None:
 
 
 def test_unknown_without_realtime() -> None:
-    assert only(build(realtime=False)).status == "unknown"
-    assert only(build(realtime=False, now=at(5))).status == "not_yet_due"
+    assert only(build(silence_is_missing=False)).status == "unknown"
+    assert only(build(silence_is_missing=False, now=at(5))).status == "not_yet_due"
 
 
 @pytest.mark.parametrize(
@@ -465,16 +465,16 @@ def test_statuses_follow_the_contract(
     ],
     start_minute: int,
     length: int,
-    realtime: bool,
+    silence_is_missing: bool,
 ) -> None:
     plans, observations, gaps, data_until, now = scenario
-    if not realtime:
-        observations = {}
     start, end = at(start_minute), at(start_minute + length)
-    trips = build(observations, plans, gaps, data_until, now, start, end, realtime)
+    trips = build(observations, plans, gaps, data_until, now, start, end, silence_is_missing)
     whole = {
         t.journey_number: t.status
-        for t in build(observations, plans, gaps, data_until, now, at(-600), at(600), realtime)
+        for t in build(
+            observations, plans, gaps, data_until, now, at(-600), at(600), silence_is_missing
+        )
     }
     for trip in trips:
         seen = observations.get(key(trip.journey_number), Observations())
@@ -493,7 +493,7 @@ def test_statuses_follow_the_contract(
         due = plan.start + MISSING_AFTER
         if trip.status == "missing":
             window_end = min(plan.stops[-1].arrival + MISSING_AFTER, now)
-            assert realtime and now >= due
+            assert silence_is_missing and now >= due
             assert data_until is not None and data_until >= due
             assert not any(g.start < window_end and g.end > plan.start for g in gaps)
         if trip.status == "not_yet_due":
