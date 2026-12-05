@@ -56,6 +56,9 @@ def test_repository_config_is_valid() -> None:
         LinePattern("cxx-nhn", "*", "*"),
         LinePattern("cxx-sre", "*", "*"),
         LinePattern("cxx-zld", "*", "*"),
+        LinePattern("ebs-hgl-str", "*", "*"),
+        LinePattern("ebs-vpr", "*", "*"),
+        LinePattern("ebs-zw", "*", "*"),
     )
     assert api.realtime_for("gvb", "bus", "461") is None
     assert api.realtime_for("ret", "bus", "701") is None
@@ -74,6 +77,11 @@ def test_repository_config_is_valid() -> None:
     assert api.realtime_for("cxx-anf", "bus", "383") is None
     assert api.realtime_for("cxx-anf", "bus", "1") is not None
     assert "H928" in api.ignored("cxx-nhn")
+    # Decision 158: silent EBS lines, on-demand hoppers.
+    assert api.timetables_of("ebs-zw") == ("ebs", frozenset({"ZW"}))
+    assert api.realtime_for("ebs-zw", "bus", "67") is None
+    assert api.realtime_for("ebs-zw", "bus", "305") is not None
+    assert api.ignored("ebs-vpr") == {"2903"}
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
     assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
@@ -117,6 +125,9 @@ def test_monitor_section() -> None:
         ("cxx-nhn", "collector"),
         ("cxx-sre", "collector"),
         ("cxx-zld", "collector"),
+        ("ebs-hgl-str", "collector"),
+        ("ebs-vpr", "collector"),
+        ("ebs-zw", "collector"),
     ]
     siri = load_config(REPO_ROOT / "config.siri.toml").monitoring.service_hours
     assert {s.recorder: s.service_hours for s in monitor.data} == {

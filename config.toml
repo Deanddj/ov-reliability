@@ -136,6 +136,18 @@ lines = ["cxx-sre/*/*"]
 name = "cxx-zld"
 lines = ["cxx-zld/*/*"]
 
+[[monitor.feeds]]
+name = "ebs-hgl-str"
+lines = ["ebs-hgl-str/*/*"]
+
+[[monitor.feeds]]
+name = "ebs-vpr"
+lines = ["ebs-vpr/*/*"]
+
+[[monitor.feeds]]
+name = "ebs-zw"
+lines = ["ebs-zw/*/*"]
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
@@ -149,7 +161,7 @@ busiest_lines = 10
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
   "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-nhn/*/*",
-  "cxx-sre/*/*", "cxx-zld/*/*",
+  "cxx-sre/*/*", "cxx-zld/*/*", "ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*",
 ]
 # Lines with no real-time data anywhere: their trips are "unknown", never "missing".
 # GVB 461, 463 and 464 are the free Gelderlandplein buses, which publish nothing. RET's
@@ -159,6 +171,11 @@ lines = [
 # Transdev ANF and Connexxion NHN lines here report only part of their trips: the same journeys go
 # unreported every day, run by buses that never report or by another operator (ANF 383's Venlo
 # trips are Arriva's 25383), so an unreported trip is unknown rather than missing (decision 154).
+# EBS: Spijkhopper 902 is not monitored in the timetable; 414 and Haaglanden Streek 53 published
+# (almost) nothing in a week. Haaglanden Streek 33's evening trips and some of Zaanstreek 67's
+# buses never report, so their missing share counts silent buses, not trips that didn't run.
+# These were judged on one week (27 Nov - 3 Dec 2026); task 19 checks them again with more data
+# and takes back the ones that turn out to report (decision 158).
 no_realtime = [
   "gvb/bus/461", "gvb/bus/463", "gvb/bus/464",
   "ret/bus/52", "ret/bus/547", "ret/bus/567", "ret/bus/569", "ret/bus/602", "ret/bus/603",
@@ -171,13 +188,14 @@ no_realtime = [
   "cxx-nhn/bus/33", "cxx-nhn/bus/123", "cxx-nhn/bus/138", "cxx-nhn/bus/141", "cxx-nhn/bus/142",
   "cxx-nhn/bus/143", "cxx-nhn/bus/153", "cxx-nhn/bus/162", "cxx-nhn/bus/164", "cxx-nhn/bus/408",
   "cxx-nhn/bus/612", "cxx-nhn/bus/650",
+  "ebs-hgl-str/bus/33", "ebs-hgl-str/bus/53", "ebs-vpr/bus/902", "ebs-zw/bus/67", "ebs-zw/bus/414",
 ]
 # Planning numbers in the timetable that are not a service riders see. HTM plans these every
 # day but never runs them; 98 and 99 are test lines. HTM 53 (tram 3, Arnold Spoelplein - Laan
 # van NOI) ran on 19-23 October only and has been planned daily without running since 9 November.
 # U-flex, AML Flex and Gooi OV-op-Maat (public code OVoM), IJmuiden's cruise bus 885 and HWGO's
-# small 5xx lines and Flex areas, ANF's on-demand halves (VA) and NHN's Texelhopper and
-# OV-op-Maat are on demand: their journeys in the timetable are bookable time
+# small 5xx lines and Flex areas, ANF's on-demand halves (VA), NHN's Texelhopper and
+# OV-op-Maat and EBS's Delfthopper (901) and Maasvlaktehopper (903) are on demand: their journeys in the timetable are bookable time
 # slots, not trips.
 ignore_planning_numbers = [
   "htm/53", "htm/54", "htm/67", "htm/68", "htm/75", "htm/89", "htm/90", "htm/97", "htm/98", "htm/99",
@@ -193,6 +211,7 @@ ignore_planning_numbers = [
   "cxx-anf/A960", "cxx-anf/A966", "cxx-anf/A967", "cxx-anf/E905", "cxx-anf/E911",
   "cxx-anf/X961", "cxx-anf/X963", "cxx-anf/X968", "cxx-anf/X969",
   "cxx-nhn/H928", "cxx-nhn/H964", "cxx-nhn/H967",
+  "ebs-hgl-str/3901", "ebs-vpr/2903",
   # Not on-demand: Transdev ANF's 1-5, 7-9, 11 and 12 are each a different line in Arnhem (A),
   # Ede (E) and Nijmegen (X) under one public number, which the API can't tell apart yet, so
   # they are left out until it can (decision 156).
@@ -228,6 +247,9 @@ cxx-hwgo = { name = "Transdev", region = "Hoeksche Waard en Goeree-Overflakkee",
 cxx-nhn = { name = "Connexxion", region = "Noord-Holland Noord", timetables = "cxx", series = ["NHN"] }
 cxx-sre = { name = "Transdev", region = "Zuidoost-Brabant", timetables = "cxx", series = ["SRE"] }
 cxx-zld = { name = "Connexxion", region = "Zeeland", timetables = "cxx", series = ["ZLD"] }
+ebs-hgl-str = { name = "EBS", region = "Haaglanden Streek", timetables = "ebs", series = ["HGL-STR"] }
+ebs-vpr = { name = "EBS", region = "Voorne-Putten en Rozenburg", timetables = "ebs", series = ["VPR"] }
+ebs-zw = { name = "EBS", region = "Zaanstreek-Waterland", timetables = "ebs", series = ["ZW"] }
 
 # Which recorder and topics carry the real-time data of which lines.
 [[api.realtime]]
@@ -247,6 +269,11 @@ lines = [
 ]
 recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]
+
+[[api.realtime]]
+lines = ["ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*"]
+recorder = "collector"
+topics = ["/EBS/KV6posinfo", "/EBS/KV17cvlinfo"]
 
 # The Utrecht sneltram is published by its own supplier, with data owner CXX. Its KV17 comes
 # with that of the buses.

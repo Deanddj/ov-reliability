@@ -39,6 +39,9 @@ FEEDS = {
     "cxx-nhn": ("cxx-nhn", "bus", "3", "CXX", "H003"),
     "cxx-sre": ("cxx-sre", "bus", "2", "CXX", "L002"),
     "cxx-zld": ("cxx-zld", "bus", "132", "CXX", "Z132"),
+    "ebs-hgl-str": ("ebs-hgl-str", "bus", "30", "EBS", "3030"),
+    "ebs-vpr": ("ebs-vpr", "bus", "84", "EBS", "2084"),
+    "ebs-zw": ("ebs-zw", "bus", "305", "EBS", "1305"),
 }
 CHECKS = {
     "data-collector", "data-collector-siri", "days", "disk", "timetables", "website",
