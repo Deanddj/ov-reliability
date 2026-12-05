@@ -57,6 +57,9 @@ vehicle on a planned journey; such a trip has the journey's number and a `reinfo
 default is the last two hours, the maximum seven days. `direction` is `inbound` or `outbound`.
 The full schema is at [/docs](https://ov.deanj.dev/docs).
 
+A public number shared by lines in different towns of one region is one line per town:
+`cxx-anf/bus/1-arnhem`; `public_code` and `town` tell them apart.
+
 | Status | Meaning |
 |---|---|
 | `ran` | The tram reported at a stop; an arrival at the last stop alone doesn't count, because GVB closes forgotten trips that way |

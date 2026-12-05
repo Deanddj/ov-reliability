@@ -39,16 +39,22 @@ from ov_reliability.days.finished import latest_finished
 from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.gaps import Gap
 from ov_reliability.stats.history import Filters, departures_block, history
-from ov_reliability.stats.line import Store, line_trips, plan_line, served_lines
+from ov_reliability.stats.line import (
+    Conflict,
+    ConflictError,
+    Store,
+    find_conflicts,
+    line_planning_numbers,
+    line_trips,
+    plan_line,
+    served_lines,
+    split_numbers,
+)
 from ov_reliability.stats.stops import stop_key, stop_name
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Trip
 from ov_reliability.timetables.netex import LOCAL, TimetableFile
-from ov_reliability.timetables.plan import (
-    LineName,
-    NoTimetableError,
-    line_numbers,
-)
+from ov_reliability.timetables.plan import NoTimetableError
 
 
 class ApiStore(Store, Protocol):
@@ -118,6 +124,65 @@ def create_app(
     kept_lines = _Kept[LinesResponse](1)
     kept_stops = _Kept[StopsResponse](1)
     kept_histories = _Kept[HistoryResponse](KEPT_HISTORIES)
+    kept_refusals = _Kept[dict[tuple[str, str], str]](
+        len({line.operator for line in settings.lines})
+    )
+
+    def today_now() -> date:
+        return clock().astimezone(LOCAL).date()
+
+    def timetable_key() -> tuple[date, tuple[int, int]]:
+        """Changes with the day and when a timetable is archived."""
+        return today_now(), plans.index_version()
+
+    def refusals(operator: str) -> dict[tuple[str, str], str]:
+        """(mode, code) of an operator that today's timetables say not to serve, with why."""
+        key = (operator, *timetable_key())
+        return kept_refusals.get(key, lambda: _refusals(operator, key[1]))
+
+    def _refusals(operator: str, today: date) -> dict[tuple[str, str], str]:
+        source, series = settings.timetables_of(operator)
+        try:
+            files = plans.timetables(source, today, series)
+        except NoTimetableError:
+            # Deliberately swallowed: without a file nothing is known to be in conflict, and
+            # the stored days stay readable. /v1/lines and /trips report the missing file.
+            return {}
+        found = {
+            (mode, public): f"line {operator}/{mode}/{public} is not in the timetable"
+            for mode, public in split_numbers(settings, operator, files)
+        }
+        for conflict in find_conflicts(settings, operator, files):
+            log.error("Not served: %s", conflict)
+            # A clash of line codes is about that code only; else about the number and its towns.
+            codes = (
+                {conflict.line_code}
+                if conflict.line_code is not None
+                else {conflict.public_code}
+                | {
+                    settings.line_code(operator, number, conflict.public_code)
+                    for number in conflict.planning_numbers
+                }
+            )
+            for code in codes:
+                found[conflict.mode, code] = _refusal(operator, code, conflict)
+        return found
+
+    def refuse(operator: str, mode: str, code: str) -> None:
+        reason = refusals(operator).get((mode, code))
+        if reason is not None:
+            raise HTTPException(404, reason)
+
+    def served_now(operator: str, mode: str, code: str) -> bool:
+        """Whether a line of the stored days is still one that is shown."""
+        return settings.serves(operator, mode, code) and (mode, code) not in refusals(operator)
+
+    def line_order(operator: str, code: str) -> tuple[int, str, str]:
+        """By public number, then town, so that the lines of a split number sit together."""
+        public, town = settings.line_label(operator, code)
+        if public.isdigit():
+            return int(public), "", town or ""
+        return 1 << 30, public, town or ""
 
     @app.get("/v1/operators")
     def operators() -> OperatorsResponse:
@@ -131,8 +196,8 @@ def create_app(
 
     @app.get("/v1/lines")
     def lines() -> LinesResponse:
-        today = clock().astimezone(LOCAL).date()
-        return kept_lines.get((today, plans.index_version()), lambda: _lines(today))
+        key = timetable_key()
+        return kept_lines.get(key, lambda: _lines(key[0]))
 
     def warm_up(stop: Event) -> None:
         """Builds the slow answers before a visitor asks, so a visitor gets a kept one.
@@ -145,8 +210,8 @@ def create_app(
         done = None
         warmed = None
         while True:
-            today = clock().astimezone(LOCAL).date()
-            key = (today, plans.index_version())
+            key = timetable_key()
+            today = key[0]
             if key != done:
                 started = monotonic()
                 try:
@@ -158,7 +223,7 @@ def create_app(
                 done = key
             try:
                 with connect() as store:
-                    version = store.days_version(date.min, date.max)
+                    version = (store.days_version(date.min, date.max), timetable_key())
                 if version != warmed:
                     warmed = version
                     started = monotonic()
@@ -177,21 +242,28 @@ def create_app(
         for operator in sorted({pattern.operator for pattern in settings.lines}):
             files = _timetables(plans, settings.timetables_of(operator), today)
             grouped = served_lines(settings, operator, files)
+            # Logs what is left out, once per load of the timetables.
+            refusals(operator)
             for (mode, code), by_number in grouped.items():
                 numbers = sorted(by_number)
                 first = by_number[numbers[0]]
+                public_code, town = settings.line_label(operator, code)
                 found.append(
                     LineOut(
                         operator=operator,
                         mode=mode,
                         code=code,
+                        public_code=public_code,
+                        town=town,
                         name=first.name,
                         brand=first.brand,
                         planning_numbers=numbers,
                         realtime=settings.realtime_for(operator, mode, code) is not None,
                     )
                 )
-        found.sort(key=lambda line: (line.operator, line.mode, _code_order(line.code)))
+        found.sort(
+            key=lambda line: (line.operator, line.mode, line_order(line.operator, line.code))
+        )
         return LinesResponse(lines=found)
 
     @app.get("/v1/lines/{operator}/{mode}/{code}/trips")
@@ -256,10 +328,12 @@ def create_app(
             )
         except RangeError as exc:
             raise HTTPException(422, str(exc)) from None
+        refuse(operator, mode, code)
         with connect() as store:
             if not store.has_line(operator, mode, code):
                 raise HTTPException(404, f"line {operator}/{mode}/{code} has no stored days")
-            key = (operator, mode, code, first, last, filters, store.days_version(first, last))
+            version = (store.days_version(first, last), timetable_key())
+            key = (operator, mode, code, first, last, filters, version)
             return kept_histories.get(
                 key, lambda: _history(store, operator, mode, code, first, last, filters, now)
             )
@@ -277,6 +351,7 @@ def create_app(
         computed = store.computed_days(operator, first, last)
         line_days = store.line_days(operator, mode, code, first, last)
         trips = store.day_trips(operator, mode, code, first, last)
+        public_code, town = settings.line_label(operator, code)
         _check_stops(trips, filters.from_stop, filters.to_stop)
         every = [first + timedelta(days=i) for i in range((last - first).days + 1)]
         wanted = [
@@ -290,6 +365,8 @@ def create_app(
                     operator=operator,
                     mode=mode,
                     code=code,
+                    public_code=public_code,
+                    town=town,
                     planning_numbers=sorted({trip.planning_number for trip in trips}),
                     realtime=settings.realtime_for(operator, mode, code) is not None,
                     limitations=settings.limitations_for(operator, mode, code),
@@ -329,7 +406,7 @@ def create_app(
         last = latest_finished(clock(), compute_after)
         first = last - timedelta(days=BUSIEST_DAYS - 1)
         with computing, connect() as store:
-            key = (last, wanted, store.days_version(first, last))
+            key = (last, wanted, store.days_version(first, last), timetable_key())
             if key not in kept:
                 found = _busiest(store, first, last, wanted)
                 kept.clear()
@@ -342,15 +419,24 @@ def create_app(
         ranked: list[tuple[int, str, str, str]] = []
         for operator, mode, code, ran in store.ran_counts(first, last):
             line = (operator, mode, code)
-            if settings.serves(*line) and settings.realtime_for(*line) is not None:
+            if served_now(*line) and settings.realtime_for(*line) is not None:
                 ranked.append((ran, operator, mode, code))
-        ranked.sort(key=lambda line: (-line[0], line[1], line[2], _code_order(line[3])))
+        ranked.sort(key=lambda line: (-line[0], line[1], line[2], line_order(line[1], line[3])))
         lines: list[BusiestLineOut] = []
         for ran, operator, mode, code in ranked[: settings.busiest_lines]:
             trips = store.day_trips(operator, mode, code, first, last)
             block = BlockOut.model_validate(asdict(departures_block(trips, limits)))
+            public_code, town = settings.line_label(operator, code)
             lines.append(
-                BusiestLineOut(operator=operator, mode=mode, code=code, trips=ran, departures=block)
+                BusiestLineOut(
+                    operator=operator,
+                    mode=mode,
+                    code=code,
+                    public_code=public_code,
+                    town=town,
+                    trips=ran,
+                    departures=block,
+                )
             )
         return BusiestResponse(from_day=first, to_day=last, limits=list(limits), lines=lines)
 
@@ -358,7 +444,7 @@ def create_app(
     def stops() -> StopsResponse:
         with connect() as store:
             # Any stored day may be among the latest that stop_patterns reads.
-            key = store.days_version(date.min, date.max)
+            key = (store.days_version(date.min, date.max), timetable_key())
             return kept_stops.get(key, lambda: _stops(store))
 
     def _stops(store: ApiStore) -> StopsResponse:
@@ -366,7 +452,7 @@ def create_app(
         found: dict[tuple[str, str], set[tuple[str, str, str | None]]] = {}
         names: dict[tuple[str, str], str] = {}
         for operator, mode, code, pattern in patterns:
-            if not settings.serves(operator, mode, code):
+            if not served_now(operator, mode, code):
                 continue
             for stop in pattern.stops:
                 key = (operator, stop_key(stop.stop_name))
@@ -379,9 +465,14 @@ def create_app(
                     operator=operator,
                     name=names[operator, key],
                     lines=[
-                        StopLine(mode=mode, code=code, direction=direction)
+                        stop_line(operator, mode, code, direction)
                         for mode, code, direction in sorted(
-                            lines, key=lambda line: (line[0], _code_order(line[1]), line[2] or "")
+                            lines,
+                            key=lambda line: (
+                                line[0],
+                                line_order(operator, line[1]),
+                                line[2] or "",
+                            ),
                         )
                     ],
                 )
@@ -389,6 +480,12 @@ def create_app(
                     found.items(), key=lambda item: (item[0][0], names[item[0]])
                 )
             ]
+        )
+
+    def stop_line(operator: str, mode: str, code: str, direction: str | None) -> StopLine:
+        public_code, town = settings.line_label(operator, code)
+        return StopLine(
+            mode=mode, code=code, public_code=public_code, town=town, direction=direction
         )
 
     def _request(
@@ -412,6 +509,7 @@ def create_app(
             )
         except RangeError as exc:
             raise HTTPException(422, str(exc)) from None
+        refuse(operator, mode, code)
         source = settings.realtime_for(operator, mode, code)
         ignored = settings.ignored(operator)
         days = render.operating_days(since, until)
@@ -419,13 +517,16 @@ def create_app(
             plan = plan_line(settings, plans, operator, mode, code, days)
         except NoTimetableError as exc:
             raise _no_timetable(exc) from None
+        except ConflictError as exc:
+            # An earlier day's files can be in conflict where today's are not.
+            raise HTTPException(404, _refusal(operator, code, exc.conflict)) from None
         if not plan.numbers - ignored:
             # `/v1/lines` lists today's lines; one the range's files lack has no trips there.
             today = now.astimezone(LOCAL).date()
-            timetables_of = settings.timetables_of(operator)
-            line = LineName(timetables_of[0], mode, code)
             current = {
-                n for t in _timetables(plans, timetables_of, today) for n in line_numbers(t, line)
+                n
+                for t in _timetables(plans, settings.timetables_of(operator), today)
+                for n in line_planning_numbers(settings, t, operator, mode, code)
             }
             plan = replace(plan, numbers=plan.numbers | current)
         if not plan.numbers - ignored:
@@ -439,11 +540,14 @@ def create_app(
             for g in result.gaps
             if g.start < until and g.end > since
         ]
+        public_code, town = settings.line_label(operator, code)
         meta = Meta(
             line=MetaLine(
                 operator=operator,
                 mode=mode,
                 code=code,
+                public_code=public_code,
+                town=town,
                 planning_numbers=sorted(plan.numbers - ignored),
                 realtime=source is not None,
                 limitations=settings.limitations_for(operator, mode, code),
@@ -508,5 +612,9 @@ def _no_timetable(exc: NoTimetableError) -> HTTPException:
     return HTTPException(503, str(exc))
 
 
-def _code_order(code: str) -> tuple[int, str]:
-    return (int(code), "") if code.isdigit() else (1 << 30, code)
+def _refusal(operator: str, code: str, conflict: Conflict) -> str:
+    line = f"line {operator}/{conflict.mode}/{code}"
+    if conflict.pattern is not None or conflict.line_code is not None:
+        return f"{line} is not served: {conflict}"
+    numbers = ", ".join(conflict.planning_numbers)
+    return f"{line} is shared by {numbers}: not served until its towns are configured"

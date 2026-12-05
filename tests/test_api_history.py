@@ -10,7 +10,18 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from netexfile import NAME, SMALL, index_line, write_netex
-from test_api import OFFSET, api_settings, get, key, local, wait_for
+from test_api import (
+    ANF,
+    OFFSET,
+    SHARED,
+    FixedPlans,
+    anf_client,
+    api_settings,
+    get,
+    key,
+    local,
+    wait_for,
+)
 from test_queries import store as store_batch
 
 from ov_reliability.api.app import create_app
@@ -258,7 +269,7 @@ def test_stops(api: TestClient, database: psycopg.Connection) -> None:
         stored(2, names=("B", "Cs (perron B)"), direction="inbound"),
     )
     lines = [
-        {"mode": "tram", "code": "3", "direction": direction}
+        {"mode": "tram", "code": "3", "public_code": "3", "town": None, "direction": direction}
         for direction in ("inbound", "outbound")
     ]
     assert get(api, "/v1/stops") == {
@@ -281,6 +292,8 @@ def client_for(database: psycopg.Connection, timetables: Path, **changes: Any) -
     def connect() -> Iterator[Reader]:
         yield Reader(database)
 
+    # An archive without any file, unless the test wrote one.
+    (timetables / "index.jsonl").touch()
     app = create_app(
         api_settings(**changes), connect, PlanCache(timetables), lambda: NOW, time(9), 90
     )
@@ -313,6 +326,10 @@ def test_busiest_ranks_the_served_lines_by_trips_that_ran(
     assert (body["from_day"], body["to_day"]) == ("2026-09-10", "2026-10-07")
     assert body["limits"] == [60]
     assert [(line["code"], line["trips"]) for line in body["lines"]] == [("3", 2), ("4", 1)]
+    assert [(line["public_code"], line["town"]) for line in body["lines"]] == [
+        ("3", None),
+        ("4", None),
+    ]
     # Both directions together.
     departures = body["lines"][0]["departures"]
     assert departures["counts"] == [2, 1]
@@ -457,3 +474,61 @@ def test_the_home_page_answers_are_built_before_a_visitor_asks(
         assert len(trips) == built
         write_lines(database, day=DAY - timedelta(days=1), tram_3=(stored(4),))
         wait_for(lambda: len(patterns) == 2)
+
+
+def write_anf(conn: psycopg.Connection, *codes: str) -> None:
+    lines = [LineDay("bus", code, False, 0, (), (), (stored(1),)) for code in codes]
+    write_day(conn, "cxx-anf", DAY, lines, NOW)
+
+
+def anf_answers(api: TestClient) -> tuple[list[Any], list[Any]]:
+    """The lines of /v1/busiest and of one stop, as (code, public code, town)."""
+    busiest = get(api, "/v1/busiest")["lines"]
+    stops = get(api, "/v1/stops")["stops"]
+    return (
+        [(line["code"], line["public_code"], line["town"]) for line in busiest],
+        [(line["code"], line["public_code"], line["town"]) for line in stops[0]["lines"]],
+    )
+
+
+# No line has real-time data in ANF_SETTINGS, and /v1/busiest lists only lines that have.
+LIVE: dict[str, Any] = {
+    "no_realtime": [],
+    "realtime": [{"lines": ["cxx-anf/*/*"], "recorder": "collector", "topics": ["/CXX/"]}],
+    "busiest_lines": 10,
+}
+
+
+def test_stored_split_lines_are_labelled_and_the_merged_code_is_gone(
+    database: psycopg.Connection,
+) -> None:
+    # "1" was stored before the number was split.
+    write_anf(database, "27", "1-nijmegen", "1", "2", "1-ede")
+    api = anf_client(FixedPlans(ANF), Reader(database), NOW, **LIVE)
+    expected = [
+        ("1-ede", "1", "Ede"),
+        ("1-nijmegen", "1", "Nijmegen"),
+        ("2", "2", None),
+        ("27", "27", None),
+    ]
+    assert anf_answers(api) == (expected, expected)
+    meta = get(api, "/v1/lines/cxx-anf/bus/1-ede/history")["meta"]
+    assert (meta["line"]["public_code"], meta["line"]["town"]) == ("1", "Ede")
+    response = api.get("/v1/lines/cxx-anf/bus/1/history")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "line cxx-anf/bus/1 is not in the timetable"
+
+
+def test_kept_answers_follow_a_new_timetable(database: psycopg.Connection) -> None:
+    write_anf(database, "1", "27")
+    plans = FixedPlans({"A001": "1", "A027": "27"})
+    api = anf_client(plans, Reader(database), NOW, towns={}, **LIVE)
+    both = [("1", "1", None), ("27", "27", None)]
+    assert anf_answers(api) == (both, both)
+    assert api.get("/v1/lines/cxx-anf/bus/1/history").status_code == 200
+    plans.numbers = SHARED
+    plans.version = 2
+    assert anf_answers(api) == (both[1:], both[1:])
+    response = api.get("/v1/lines/cxx-anf/bus/1/history")
+    assert response.status_code == 404
+    assert "is shared by A001, E001" in response.json()["detail"]

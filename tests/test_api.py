@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from netexfile import NAME, SMALL, branded, index_line, write_netex
+from test_line import timetable
 
 from ov_reliability.api.app import create_app
 from ov_reliability.api.queries import StoredLineDay
@@ -28,7 +29,7 @@ from ov_reliability.stats import line as line_stats
 from ov_reliability.stats.day import DayTrip, Pattern
 from ov_reliability.stats.summary import summarise
 from ov_reliability.stats.trips import Departure, Observations, Trip
-from ov_reliability.timetables.netex import LOCAL
+from ov_reliability.timetables.netex import LOCAL, TimetableFile
 
 # Wednesday 7 October, 08:00 in Den Haag.
 NOW = datetime(2026, 10, 7, 8, 0, tzinfo=LOCAL).astimezone(UTC)
@@ -152,6 +153,120 @@ def get(test_client: TestClient, path: str, **params: str) -> Any:
     return response.json()
 
 
+ANF = {"A001": "1", "E001": "1", "X001": "1", "A002": "2", "A027": "27"}
+ANF_SETTINGS: dict[str, Any] = {
+    "lines": ["cxx-anf/*/*"],
+    "no_realtime": ["cxx-anf/*/*"],
+    "realtime": [],
+    "operators": {"cxx-anf": {"name": "Transdev", "region": "Arnhem"}},
+    "towns": {"cxx-anf": {"Arnhem": ["A001"], "Ede": ["E001"], "Nijmegen": ["X001"]}},
+}
+SHARED = {"A001": "1", "E001": "1", "A027": "27"}
+
+
+class FixedPlans(PlanCache):
+    """Hand-made timetables in place of archived files; `on` replaces them for some days."""
+
+    def __init__(self, numbers: dict[str, str]) -> None:
+        super().__init__(Path("/nowhere"))
+        self.numbers = numbers
+        self.on: dict[date, dict[str, str]] = {}
+        self.version = 1
+
+    def timetables(
+        self, operator: str, day: date, series: Collection[str] | None = None
+    ) -> list[TimetableFile]:
+        return [timetable(self.on.get(day, self.numbers))]
+
+    def index_version(self) -> tuple[int, int]:
+        return (self.version, 0)
+
+
+def anf_client(
+    plans: PlanCache, store: Any = None, now: datetime = NOW, **changes: Any
+) -> TestClient:
+    used = store or FakeStore()
+
+    @contextmanager
+    def connect() -> Iterator[Any]:
+        yield used
+
+    settings = api_settings(**{**ANF_SETTINGS, "ignore_planning_numbers": [], **changes})
+    return TestClient(create_app(settings, connect, plans, lambda: now, time(9), 90))
+
+
+def test_lines_split_by_town() -> None:
+    lines = get(anf_client(FixedPlans(ANF)), "/v1/lines")["lines"]
+    found = {line["code"]: (line["public_code"], line["town"]) for line in lines}
+    assert found == {
+        "1-arnhem": ("1", "Arnhem"),
+        "1-ede": ("1", "Ede"),
+        "1-nijmegen": ("1", "Nijmegen"),
+        "2": ("2", None),
+        "27": ("27", None),
+    }
+
+
+def test_split_lines_sort_together() -> None:
+    lines = get(anf_client(FixedPlans(ANF)), "/v1/lines")["lines"]
+    assert [line["code"] for line in lines] == ["1-arnhem", "1-ede", "1-nijmegen", "2", "27"]
+
+
+@pytest.mark.parametrize("endpoint", ["trips", "summary"])
+def test_merged_code_of_a_split_number_is_404(endpoint: str) -> None:
+    response = anf_client(FixedPlans(ANF)).get(f"/v1/lines/cxx-anf/bus/1/{endpoint}")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "line cxx-anf/bus/1 is not in the timetable"
+
+
+def test_conflicting_number_is_left_out(caplog: pytest.LogCaptureFixture) -> None:
+    test_client = anf_client(FixedPlans(SHARED), towns={})
+    assert [line["code"] for line in get(test_client, "/v1/lines")["lines"]] == ["27"]
+    get(test_client, "/v1/lines")
+    for endpoint in ("trips", "summary", "history"):
+        response = test_client.get(f"/v1/lines/cxx-anf/bus/1/{endpoint}")
+        assert response.status_code == 404
+        assert response.json()["detail"] == (
+            "line cxx-anf/bus/1 is shared by A001, E001: not served until its towns are configured"
+        )
+    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert "cxx-anf bus 1 is shared by A001, E001" in errors[0].getMessage()
+
+
+def test_partly_configured_number_is_404_under_its_town_code() -> None:
+    towns = {"cxx-anf": {"Arnhem": ["A001"]}}
+    response = anf_client(FixedPlans(SHARED), towns=towns).get(
+        "/v1/lines/cxx-anf/bus/1-arnhem/trips"
+    )
+    assert response.status_code == 404
+    assert "is shared by A001, E001" in response.json()["detail"]
+
+
+def test_a_conflict_in_an_earlier_days_file_is_404() -> None:
+    plans = FixedPlans({"A001": "1", "A027": "27"})
+    plans.on[DAY - timedelta(days=1)] = SHARED
+    test_client = anf_client(plans, towns={})
+    response = test_client.get("/v1/lines/cxx-anf/bus/1/trips")
+    assert response.status_code == 404
+    assert "is shared by A001, E001" in response.json()["detail"]
+
+
+def test_a_split_line_the_range_lacks_but_today_has_is_empty() -> None:
+    plans = FixedPlans(ANF)
+    for day in (DAY - timedelta(days=3), DAY - timedelta(days=2)):
+        plans.on[day] = {"A027": "27"}
+    params = {"from": "2026-10-05T10:00:00+02:00", "to": "2026-10-05T12:00:00+02:00"}
+    body = get(anf_client(plans), "/v1/lines/cxx-anf/bus/1-ede/trips", **params)
+    assert body["trips"] == []
+    assert body["meta"]["line"]["planning_numbers"] == ["E001"]
+
+
+def test_meta_line_has_public_code_and_town() -> None:
+    line = get(anf_client(FixedPlans(ANF)), "/v1/lines/cxx-anf/bus/1-ede/trips")["meta"]["line"]
+    assert (line["code"], line["public_code"], line["town"]) == ("1-ede", "1", "Ede")
+
+
 def test_lines(timetables: Path) -> None:
     body = get(client(timetables), "/v1/lines")
     assert body == {
@@ -160,6 +275,8 @@ def test_lines(timetables: Path) -> None:
                 "operator": "htm",
                 "mode": "tram",
                 "code": "3",
+                "public_code": "3",
+                "town": None,
                 "name": "Zoetermeer - Loosduinen",
                 "brand": None,
                 "planning_numbers": ["3", "53"],
@@ -169,6 +286,8 @@ def test_lines(timetables: Path) -> None:
                 "operator": "htm",
                 "mode": "tram",
                 "code": "4",
+                "public_code": "4",
+                "town": None,
                 "name": "Lansingerland - Uithof",
                 "brand": None,
                 "planning_numbers": ["4"],
@@ -334,6 +453,8 @@ def test_trips_in_the_default_range(timetables: Path) -> None:
         "operator": "htm",
         "mode": "tram",
         "code": "3",
+        "public_code": "3",
+        "town": None,
         "planning_numbers": ["3", "53"],
         "realtime": True,
         "limitations": [],
