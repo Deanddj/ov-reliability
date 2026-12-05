@@ -152,15 +152,13 @@ def build_trips(
 def _only_closed(plan: PlannedTrip, seen: Observations) -> bool:
     """Whether the trip's only sign of life is an arrival at its last stop.
 
-    GVB closes forgotten trips hours later with such an arrival, so it doesn't show that the
-    trip ran.
+    GVB closes forgotten trips hours later with such an arrival, and Connexxion buses that never
+    left the first stop get one too, so it doesn't show that the trip ran (decision 128).
     """
     codes = [stop.stop_code for stop in plan.stops]
     end = (codes[-1], codes.count(codes[-1]) - 1)
-    return (
-        bool(seen.events)
-        and all(e.event == "ARRIVAL" and (e.stop_code, e.passage) == end for e in seen.events)
-        and (seen.seen is None or seen.seen[0] >= min(e.event_at for e in seen.events))
+    return bool(seen.events) and all(
+        e.event == "ARRIVAL" and (e.stop_code, e.passage) == end for e in seen.events
     )
 
 

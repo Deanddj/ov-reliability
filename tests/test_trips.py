@@ -403,11 +403,12 @@ def test_a_trip_seen_only_at_its_end_may_not_have_run() -> None:
     assert all(d.delay_seconds is None and d.actual is None for d in trip.departures)
     cancelled = observed(closed, mutations=[mutation("CANCEL", -5)])
     assert only(build({key(): cancelled})).status == "cancelled"
-    # Anything else that was seen of it shows that it ran.
+    # A stop event elsewhere shows that it ran.
     ran = observed(event("B", "DEPARTURE", 3), closed)
     assert only(build({key(): ran})).status == "ran"
+    # Being seen before doesn't: Connexxion buses sit "on stop" at the start, then get closed.
     onstop = Observations((closed,), (), (at(0), at(90)))
-    assert only(build({key(): onstop})).status == "ran"
+    assert only(build({key(): onstop})).status == "unknown"
 
 
 # Properties over generated plans, observations, gaps and clocks.
