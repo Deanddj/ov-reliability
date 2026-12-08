@@ -43,6 +43,7 @@ FEEDS = {
     "ebs-hgl-str": ("ebs-hgl-str", "bus", "30", "EBS", "3030"),
     "ebs-vpr": ("ebs-vpr", "bus", "84", "EBS", "2084"),
     "ebs-zw": ("ebs-zw", "bus", "305", "EBS", "1305"),
+    "ebs-ijv": ("ebs-ijv", "bus", "30", "EBS", "4030"),
 }
 CHECKS = {
     "data-collector", "data-collector-siri", "days", "disk", "timetables", "website",

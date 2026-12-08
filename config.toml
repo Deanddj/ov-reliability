@@ -150,6 +150,10 @@ lines = ["ebs-vpr/*/*"]
 name = "ebs-zw"
 lines = ["ebs-zw/*/*"]
 
+[[monitor.feeds]]
+name = "ebs-ijv"
+lines = ["ebs-ijv/*/*"]
+
 [api]
 default_range_minutes = 120
 max_range_days = 7
@@ -165,7 +169,7 @@ default_limits = [-60, 60, 180, 300]
 lines = [
   "htm/*/*", "gvb/tram/*", "gvb/bus/*", "gvb/metro/*", "ret/*/*", "uov/bus/*", "uov/tram/*",
   "cxx-aml/*/*", "cxx-anf/*/*", "cxx-gooi/*/*", "cxx-hlm-ijm/*/*", "cxx-hwgo/*/*", "cxx-nhn/*/*",
-  "cxx-sre/*/*", "cxx-zld/*/*", "ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*",
+  "cxx-sre/*/*", "cxx-zld/*/*", "ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*", "ebs-ijv/*/*",
 ]
 # Lines with no real-time data anywhere: their trips are "unknown", never "missing".
 # GVB 461, 463 and 464 are the free Gelderlandplein buses, which publish nothing. RET's
@@ -174,7 +178,8 @@ lines = [
 # Connexxion Haarlem-IJmond 4 and 9 are monitored in the timetable but published nothing in 60 days.
 # Transdev ANF 46, 106, 601, 605, 607, 627 and Connexxion NHN 138, 141-143, 164, 612, 650 (154),
 # EBS Spijkhopper 902 (not monitored in the timetable) and 414 (158) published nothing from
-# October to December 2026 (160).
+# October to December 2026 (160). EBS IJV 150, 170, 17, 814, 867 and its school lines 601-687
+# except 671 published nothing from October to December 2026 (169).
 no_realtime = [
   "gvb/bus/461", "gvb/bus/463", "gvb/bus/464",
   "ret/bus/52", "ret/bus/547", "ret/bus/567", "ret/bus/569", "ret/bus/602", "ret/bus/603",
@@ -186,17 +191,31 @@ no_realtime = [
   "cxx-nhn/bus/138", "cxx-nhn/bus/141", "cxx-nhn/bus/142", "cxx-nhn/bus/143", "cxx-nhn/bus/164",
   "cxx-nhn/bus/612", "cxx-nhn/bus/650",
   "ebs-vpr/bus/902", "ebs-zw/bus/414",
+  "ebs-ijv/bus/17", "ebs-ijv/bus/150", "ebs-ijv/bus/170", "ebs-ijv/bus/814", "ebs-ijv/bus/867",
+  "ebs-ijv/bus/601", "ebs-ijv/bus/604", "ebs-ijv/bus/612", "ebs-ijv/bus/619", "ebs-ijv/bus/625",
+  "ebs-ijv/bus/629", "ebs-ijv/bus/640", "ebs-ijv/bus/641", "ebs-ijv/bus/646", "ebs-ijv/bus/650",
+  "ebs-ijv/bus/651", "ebs-ijv/bus/652", "ebs-ijv/bus/653", "ebs-ijv/bus/654", "ebs-ijv/bus/657",
+  "ebs-ijv/bus/658", "ebs-ijv/bus/659", "ebs-ijv/bus/660", "ebs-ijv/bus/663", "ebs-ijv/bus/668",
+  "ebs-ijv/bus/669", "ebs-ijv/bus/672", "ebs-ijv/bus/673", "ebs-ijv/bus/674", "ebs-ijv/bus/675",
+  "ebs-ijv/bus/676", "ebs-ijv/bus/679", "ebs-ijv/bus/681", "ebs-ijv/bus/682", "ebs-ijv/bus/685",
+  "ebs-ijv/bus/686", "ebs-ijv/bus/687",
 ]
 # Lines that report only part of their trips: the same journeys go unreported day after day, run
 # by buses that never report or by another operator (ANF 383's Venlo trips are Arriva's 25383);
 # why ANF 4 Ede's go unreported has not been checked.
 # Their reported trips count as usual; an unreported one is unknown rather than missing, and the
-# line page says so. Rechecked over October to December 2026 (decisions 154, 158, 160, 163).
+# line page says so. Rechecked over October to December 2026 (decisions 154, 158, 160, 163, 169).
 partial_realtime = [
   "cxx-anf/bus/4-ede", "cxx-anf/bus/27", "cxx-anf/bus/29", "cxx-anf/bus/42", "cxx-anf/bus/58",
   "cxx-anf/bus/83", "cxx-anf/bus/85", "cxx-anf/bus/383", "cxx-anf/bus/410",
   "cxx-nhn/bus/33", "cxx-nhn/bus/123", "cxx-nhn/bus/153", "cxx-nhn/bus/162", "cxx-nhn/bus/408",
   "ebs-hgl-str/bus/33", "ebs-hgl-str/bus/53", "ebs-zw/bus/67",
+  "ebs-ijv/bus/1-harderwijk", "ebs-ijv/bus/3-zwolle", "ebs-ijv/bus/5-zwolle",
+  "ebs-ijv/bus/11-zwolle", "ebs-ijv/bus/13-apeldoorn", "ebs-ijv/bus/16-apeldoorn", "ebs-ijv/bus/15",
+  "ebs-ijv/bus/76", "ebs-ijv/bus/101", "ebs-ijv/bus/104", "ebs-ijv/bus/111", "ebs-ijv/bus/112",
+  "ebs-ijv/bus/114", "ebs-ijv/bus/501", "ebs-ijv/bus/506", "ebs-ijv/bus/507", "ebs-ijv/bus/508",
+  "ebs-ijv/bus/509", "ebs-ijv/bus/513", "ebs-ijv/bus/514", "ebs-ijv/bus/517", "ebs-ijv/bus/523",
+  "ebs-ijv/bus/563", "ebs-ijv/bus/592",
 ]
 # Planning numbers in the timetable that are not a service riders see. HTM plans these every
 # day but never runs them; 98 and 99 are test lines. HTM 53 (tram 3, Arnold Spoelplein - Laan
@@ -235,6 +254,24 @@ Arnhem = ["A001", "A002", "A003", "A004", "A005", "A007", "A008", "A009", "A011"
 Ede = ["E001", "E002", "E003", "E004"]
 Nijmegen = ["X001", "X002", "X003", "X004", "X005", "X007", "X008", "X009", "X011", "X012"]
 
+# EBS IJssel-Vecht's town lines share 1-13, 16, 510 and 512 (decisions 161, 169). Lelystad-Haven
+# and Schalkhaar count as Lelystad and Deventer. Harderwijk's 1 runs until 12 December 2026.
+[api.towns.ebs-ijv]
+Apeldoorn = [
+  "4401", "4402", "4403", "4404", "4408", "4410", "4411", "4412", "4413", "4416", "4510", "4512",
+]
+Deventer = ["4801", "4802", "4803", "4804", "4805", "4806", "4807", "4808"]
+Harderwijk = ["4001"]
+Kampen = ["4011", "4520", "4582"]
+Lelystad = [
+  "4901", "4902", "4903", "4904", "4905", "4906", "4907", "4908", "4909", "4910", "4911", "4913",
+  "4916",
+]
+Zwolle = [
+  "4701", "4702", "4703", "4704", "4705", "4706", "4707", "4708", "4709", "4710", "4711", "4712",
+  "4713",
+]
+
 # Lines whose data we know to be weak. The reason is a fixed code the website words.
 [[api.limitations]]
 reason = "event_service"
@@ -264,6 +301,7 @@ cxx-zld = { name = "Connexxion", region = "Zeeland", timetables = "cxx", series 
 ebs-hgl-str = { name = "EBS", region = "Haaglanden Streek", timetables = "ebs", series = ["HGL-STR"] }
 ebs-vpr = { name = "EBS", region = "Voorne-Putten en Rozenburg", timetables = "ebs", series = ["VPR"] }
 ebs-zw = { name = "EBS", region = "Zaanstreek-Waterland", timetables = "ebs", series = ["ZW"] }
+ebs-ijv = { name = "EBS", region = "IJssel-Vecht", timetables = "ebs", series = ["IJV"] }
 
 # Which recorder and topics carry the real-time data of which lines.
 [[api.realtime]]
@@ -285,7 +323,7 @@ recorder = "collector"
 topics = ["/CXX/KV6posinfo", "/CXX/KV17cvlinfo"]
 
 [[api.realtime]]
-lines = ["ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*"]
+lines = ["ebs-hgl-str/*/*", "ebs-vpr/*/*", "ebs-zw/*/*", "ebs-ijv/*/*"]
 recorder = "collector"
 topics = ["/EBS/KV6posinfo", "/EBS/KV17cvlinfo"]
 

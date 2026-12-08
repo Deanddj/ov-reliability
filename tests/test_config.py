@@ -59,6 +59,7 @@ def test_repository_config_is_valid() -> None:
         LinePattern("ebs-hgl-str", "*", "*"),
         LinePattern("ebs-vpr", "*", "*"),
         LinePattern("ebs-zw", "*", "*"),
+        LinePattern("ebs-ijv", "*", "*"),
     )
     assert api.realtime_for("gvb", "bus", "461") is None
     assert api.realtime_for("ret", "bus", "701") is None
@@ -97,6 +98,16 @@ def test_repository_config_is_valid() -> None:
     assert api.realtime_for("ebs-zw", "bus", "414") is None
     assert api.realtime_for("ebs-zw", "bus", "305") is not None
     assert api.ignored("ebs-vpr") == {"2903"}
+    # Decision 169: IJV's town lines, school lines without live data, partly reported lines.
+    assert api.timetables_of("ebs-ijv") == ("ebs", frozenset({"IJV"}))
+    assert api.line_code("ebs-ijv", "4001", "1") == "1-harderwijk"
+    assert api.line_code("ebs-ijv", "4911", "11") == "11-lelystad"
+    assert api.line_code("ebs-ijv", "4030", "30") == "30"
+    assert sum(len(numbers) for numbers in api.towns["ebs-ijv"].values()) == 50
+    assert api.realtime_for("ebs-ijv", "bus", "619") is None
+    assert api.realtime_for("ebs-ijv", "bus", "671") is not None
+    assert not api.silence_is_missing("ebs-ijv", "bus", "11-zwolle")
+    assert api.silence_is_missing("ebs-ijv", "bus", "11-kampen")
     sneltram = api.realtime_for("uov", "tram", "20")
     assert sneltram is not None
     assert sneltram.topics == ("/IVU/KV6posinfo", "/CXX/KV17cvlinfo")
@@ -146,6 +157,7 @@ def test_monitor_section() -> None:
         ("ebs-hgl-str", "collector"),
         ("ebs-vpr", "collector"),
         ("ebs-zw", "collector"),
+        ("ebs-ijv", "collector"),
     ]
     siri = load_config(REPO_ROOT / "config.siri.toml").monitoring.service_hours
     assert {s.recorder: s.service_hours for s in monitor.data} == {
